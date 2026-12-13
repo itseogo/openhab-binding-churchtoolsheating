@@ -109,4 +109,16 @@ public class ChurchToolsBridgeHandler extends BaseBridgeHandler {
         }
         return interval > 0 ? interval : 15; // default to 15 if invalid or <= 0
     }
+
+    public String getIgnoreKeyword() {
+        Configuration config = getThing().getConfiguration();
+        if (!config.containsKey("ignoreKeyword")) {
+            return "#keineheizung";
+        }
+        Object val = config.get("ignoreKeyword");
+        if (val == null) {
+            return "";
+        }
+        return val.toString().trim();
+    }
 }

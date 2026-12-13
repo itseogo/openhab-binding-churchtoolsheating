@@ -99,6 +99,7 @@ The binding automatically reads their persisted state on startup, listens for st
 ### 7. Safety Filters (`Sicherheit & Filter`)
 1. **Confirmed Bookings Only (`onlyConfirmedBookings`):** By default (`true`), only bookings with status "Confirmed" (*Bestätigt*) trigger heating.
 2. **Maximum Event Duration (`enableMaxDurationFilter` / `maxEventDuration`):** By default (`true`, `10` hours), multi-day or accidentally overlong bookings exceeding `maxEventDuration` hours are ignored so a room is not heated for days on end.
+3. **Ignore Keyword (`ignoreKeyword` on the Bridge):** Configured globally on the `api` bridge (default: `#keineheizung`). If a booking's title, subtitle, or description (`note`) contains this keyword (case-insensitive), the booking is completely ignored — it is neither heated nor displayed in openHAB. Leave empty to disable.
 
 ---
 
@@ -119,6 +120,7 @@ The binding automatically reads their persisted state on startup, listens for st
 | `token` | API Token | text | Yes | | Login token of a user with read permissions for resources/bookings. |
 | `refreshInterval` | Aktualisierungsintervall (Minuten) | integer | No | `15` | How often (in minutes) bookings are fetched from the ChurchTools API. |
 | `roomResourceTypeId` | Resource-Type ID für Räume | integer | No | `2` | The ID of the Resource Type for "Rooms" in ChurchTools. |
+| `ignoreKeyword` | Keyword zum Ignorieren (keine Heizung) | text | No | `#keineheizung` | Bookings containing this keyword in title, subtitle, or description/note are completely ignored (not heated and hidden in openHAB). Leave empty to disable. |
 
 ---
 
@@ -140,7 +142,7 @@ The binding automatically reads their persisted state on startup, listens for st
 | `offHvacMode` | Modus zum Ausschalten | integer | No | `3` | KNX HVAC mode when heating is OFF (`3` = Nacht, `4` = Frost, `2` = Standby; heating sends `1` = Komfort). |
 | `offTemperature` | Temperatur zum Ausschalten (°C) | decimal | No | `17.0` | Setpoint temperature (`5.0`–`30.0 °C`) sent to `actuatorTargetTemp` / `knxTargetTempItem` when heating is OFF. |
 | `deltaT1` ... `deltaT4` | Delta T1–T4 (°C) | decimal | No | `0.5`, `1.0`, `2.0`, `4.0` | Temperature differences (`targetTemperature - currentTemperature`) for the 4-point pre-heat curve. |
-| `vorlauf1` ... `vorlauf4` | Vorlauf T1–T4 (Stunden) | decimal | No | `1.0`, `2.5`, `5.0`, `8.0` | Pre-heat durations (in hours) corresponding to `deltaT1` ... `deltaT4`. |
+| `vorlauf1` ... `vorlauf4` | Vorlauf T1–T4 (Stunden oder Minuten) | text | No | `1.0`, `2.5`, `5.0`, `8.0` | Pre-heat durations corresponding to `deltaT1` ... `deltaT4`. Supports `HH:MM` (e.g., `0:15`, `1:30`), minutes (`20m`, `45 min`), or decimal hours (`1.0`, `2.5`). |
 
 ---
 

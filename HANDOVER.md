@@ -215,6 +215,9 @@ Number:Temperature Raum_Saal_currentTemperature "Ist-Temperatur [%.1f °C]" {
      - Befand sich der Raum zum Zeitpunkt des Abschaltens im **automatischen Termin-Heizbetrieb** (`manualOverrideUntil == null`), wird die Heizung zusätzlich **einmalig auf dem KNX-Bus abgeschaltet** (`offHvacMode` & `offTemperature`).
      - Befand sich der Raum hingegen im **Handbetrieb** (`manualOverrideUntil != null`) oder im Ruhebetrieb, wird nur die Automatik samt Banner deaktiviert und der **KNX-Bus bleibt unberührt**.
      - Zudem überschreibt `syncInputParametersFromItems()` bereits empfangene Live-Zustände (`heatingEnabledReceived`, `summerModeReceived`, etc.) nicht mehr mit verzögerten ItemRegistry-Werten.
+  13. **Vorlaufzeiten in Minuten/HH:MM & globales Ignore-Keyword `#keineheizung` (13.12.2026):**
+     - `vorlauf1–4` akzeptieren nun neben Dezimalstunden (`1.0`, `2.5`) auch `HH:MM` (`0:15`, `1:30`) und Minuten-Angaben (`20m`, `45 min`) – 100 % abwärtskompatibel zu bestehenden Raum-Things.
+     - Neues globales Bridge-Feld `ignoreKeyword` (Standard: `#keineheizung`): Enthält Titel, Untertitel oder Beschreibung (`note`/`description`) einer ChurchTools-Buchung dieses Keyword (Groß-/Kleinschreibung egal), wird der Termin komplett ignoriert (weder geheizt noch in openHAB angezeigt).
 
 ---
 
@@ -224,7 +227,8 @@ Falls in künftigen Chat-Verläufen ein bestimmter Stand wiederhergestellt werde
 
 | Commit | Beschreibung | Zustand |
 |---|---|---|
-| **Aktuell (HEAD)** | **openHAB 5.2.3-SNAPSHOT (27.11.2026):** Intelligentes Abschalten bei `Heizautomatik = Aus` (Option C: Automatik-Heizen schaltet KNX einmalig aus, Handbetrieb lässt KNX unberührt, grünes Banner erlischt sofort), Preheating Latch, Sollwert-Handbetrieb ab `> 1.0 °C` ohne Betriebsart-Änderung, `earlyStopMinutes`, 24 Unit-Tests. | **Empfohlen / Produktiv** |
+| **Aktuell (HEAD)** | **openHAB 5.2.3-SNAPSHOT (13.12.2026):** Vorlaufzeiten in `HH:MM` / Minuten (`20m`) / Dezimalstunden, globales Bridge-Keyword `ignoreKeyword` (`#keineheizung`) zum Ausblenden & Nicht-Heizen von Terminen, intelligentes Abschalten bei `Heizautomatik = Aus` (Option C), Preheating Latch, Sollwert-Handbetrieb ab `> 1.0 °C`, `earlyStopMinutes`, 28 Unit-Tests. | **Empfohlen / Produktiv** |
+| `40779b2` | Stand vom 27.11.2026 mit Option-C Abschaltlogik. | Stabil, vor Minuten-Vorlauf & `#keineheizung`. |
 | `bb615ca` | Stand vom 22.11.2026 mit Preheating-Latch und aktualisierter README. | Stabil, vor Option-C Abschaltlogik. |
 | `676ab66` | Stand vom 21.11.2026 mit Sollwert-Handbetrieb ab `> 1.0 °C` ohne Betriebsart-Änderung. | Stabil, vor Preheating-Latch. |
 | `e347e2a` | Stand vom 19.11.2026 mit `earlyStopMinutes`. | Stabil, vor 1.0 °C Sollwert-Entkopplung. |

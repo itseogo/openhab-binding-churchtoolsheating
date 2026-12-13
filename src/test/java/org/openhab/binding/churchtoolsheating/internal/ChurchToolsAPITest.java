@@ -46,4 +46,18 @@ public class ChurchToolsAPITest {
         assertNull(api.parseDate(""));
         assertNull(api.parseDate("invalid-date-string"));
     }
+
+    @Test
+    public void testBookingContainsIgnoreKeyword() {
+        ChurchToolsAPI.Booking b = new ChurchToolsAPI.Booking();
+        b.caption = "Bereichsleiter Weihnachtsfeier";
+        b.subtitle = "Im Seminarraum";
+        b.note = "Bitte beachten: #KeineHeizung notwendig";
+
+        assertTrue(b.containsIgnoreKeyword("#keineheizung"));
+        assertTrue(b.containsIgnoreKeyword("#KEINEHEIZUNG"));
+        assertFalse(b.containsIgnoreKeyword("#anderestag"));
+        assertFalse(b.containsIgnoreKeyword(""));
+        assertFalse(b.containsIgnoreKeyword(null));
+    }
 }

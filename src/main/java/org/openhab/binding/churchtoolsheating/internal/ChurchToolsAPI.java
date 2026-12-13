@@ -105,6 +105,22 @@ public class ChurchToolsAPI {
             } else {
                 b.caption = "Termin";
             }
+
+            if (base != null && base.has("subtitle") && !base.get("subtitle").isJsonNull()) {
+                b.subtitle = base.get("subtitle").getAsString();
+            } else if (bookingObj.has("subtitle") && !bookingObj.get("subtitle").isJsonNull()) {
+                b.subtitle = bookingObj.get("subtitle").getAsString();
+            }
+
+            if (base != null && base.has("note") && !base.get("note").isJsonNull()) {
+                b.note = base.get("note").getAsString();
+            } else if (base != null && base.has("description") && !base.get("description").isJsonNull()) {
+                b.note = base.get("description").getAsString();
+            } else if (bookingObj.has("note") && !bookingObj.get("note").isJsonNull()) {
+                b.note = bookingObj.get("note").getAsString();
+            } else if (bookingObj.has("description") && !bookingObj.get("description").isJsonNull()) {
+                b.note = bookingObj.get("description").getAsString();
+            }
             
             String startStr = calculated != null && calculated.has("startDate") && !calculated.get("startDate").isJsonNull() 
                     ? calculated.get("startDate").getAsString() : null;
@@ -155,5 +171,27 @@ public class ChurchToolsAPI {
         public ZonedDateTime startDate;
         public ZonedDateTime endDate;
         public String caption;
+        public String subtitle;
+        public String note;
+
+        public boolean containsIgnoreKeyword(String keyword) {
+            if (keyword == null) {
+                return false;
+            }
+            String trimmed = keyword.trim().toLowerCase();
+            if (trimmed.isEmpty()) {
+                return false;
+            }
+            if (caption != null && caption.toLowerCase().contains(trimmed)) {
+                return true;
+            }
+            if (subtitle != null && subtitle.toLowerCase().contains(trimmed)) {
+                return true;
+            }
+            if (note != null && note.toLowerCase().contains(trimmed)) {
+                return true;
+            }
+            return false;
+        }
     }
 }

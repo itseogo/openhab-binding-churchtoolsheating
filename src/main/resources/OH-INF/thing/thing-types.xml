@@ -28,6 +28,11 @@
                 <description>Gibt an, welche ID "Räume" in ChurchTools haben (meistens 2). Leer lassen um alle anzuzeigen.</description>
                 <default>2</default>
             </parameter>
+            <parameter name="ignoreKeyword" type="text">
+                <label>Keyword zum Ignorieren (keine Heizung)</label>
+                <description>Steht dieses Keyword im Titel, Untertitel oder der Beschreibung einer Buchung, wird der Termin komplett ignoriert (nicht geheizt und nicht in openHAB angezeigt). Leer lassen zum Deaktivieren.</description>
+                <default>#keineheizung</default>
+            </parameter>
         </config-description>
     </bridge-type>
 
@@ -224,27 +229,27 @@
                 <advanced>true</advanced>
             </parameter>
 
-            <parameter name="vorlauf1" type="decimal" min="0" max="24" step="0.5">
-                <label>Vorlauf T1 (Stunden)</label>
-                <description>Heizdauer in Stunden für Punkt 1 (Delta T1).</description>
+            <parameter name="vorlauf1" type="text">
+                <label>Vorlauf T1 (Stunden oder Minuten)</label>
+                <description>Vorheizdauer für Punkt 1 (Delta T1). Erlaubt: HH:MM (z.B. 0:15, 1:30), Minuten mit m/min (z.B. 20m, 45min) oder Dezimalstunden (z.B. 1.0, 0.5).</description>
                 <default>1.0</default>
                 <advanced>true</advanced>
             </parameter>
-            <parameter name="vorlauf2" type="decimal" min="0" max="24" step="0.5">
-                <label>Vorlauf T2 (Stunden)</label>
-                <description>Heizdauer in Stunden für Punkt 2 (Delta T2).</description>
+            <parameter name="vorlauf2" type="text">
+                <label>Vorlauf T2 (Stunden oder Minuten)</label>
+                <description>Vorheizdauer für Punkt 2 (Delta T2). Erlaubt: HH:MM (z.B. 0:45, 2:30), Minuten mit m/min (z.B. 90m) oder Dezimalstunden (z.B. 2.5).</description>
                 <default>2.5</default>
                 <advanced>true</advanced>
             </parameter>
-            <parameter name="vorlauf3" type="decimal" min="0" max="24" step="0.5">
-                <label>Vorlauf T3 (Stunden)</label>
-                <description>Heizdauer in Stunden für Punkt 3 (Delta T3).</description>
+            <parameter name="vorlauf3" type="text">
+                <label>Vorlauf T3 (Stunden oder Minuten)</label>
+                <description>Vorheizdauer für Punkt 3 (Delta T3). Erlaubt: HH:MM (z.B. 5:00), Minuten mit m/min (z.B. 300m) oder Dezimalstunden (z.B. 5.0).</description>
                 <default>5.0</default>
                 <advanced>true</advanced>
             </parameter>
-            <parameter name="vorlauf4" type="decimal" min="0" max="24" step="0.5">
-                <label>Vorlauf T4 (Stunden)</label>
-                <description>Heizdauer in Stunden für Punkt 4 (Delta T4). Maximaler Vorlauf.</description>
+            <parameter name="vorlauf4" type="text">
+                <label>Vorlauf T4 (Stunden oder Minuten)</label>
+                <description>Vorheizdauer für Punkt 4 (Delta T4, maximaler Vorlauf). Erlaubt: HH:MM (z.B. 8:00), Minuten mit m/min oder Dezimalstunden (z.B. 8.0).</description>
                 <default>8.0</default>
                 <advanced>true</advanced>
             </parameter>

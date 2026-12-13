@@ -221,9 +221,58 @@ public class RoomHeaterHandler extends BaseThingHandler {
         if (val == null) return defaultVal;
         if (val instanceof Number) return ((Number) val).doubleValue();
         if (val instanceof String) {
-            try { return Double.parseDouble((String) val); } catch (NumberFormatException e) {}
+            try { return Double.parseDouble(((String) val).trim().replace(',', '.')); } catch (NumberFormatException e) {}
         }
         return defaultVal;
+    }
+
+    double getVorlaufHoursConfig(String key, double defaultHours) {
+        return parseDurationToHours(getConfig().get(key), defaultHours);
+    }
+
+    static double parseDurationToHours(Object val, double defaultHours) {
+        if (val == null) {
+            return defaultHours;
+        }
+        if (val instanceof Number) {
+            double num = ((Number) val).doubleValue();
+            return num >= 0 ? num : defaultHours;
+        }
+        String raw = val.toString().trim().toLowerCase().replace(',', '.');
+        if (raw.isEmpty()) {
+            return defaultHours;
+        }
+        try {
+            // Format HH:MM (e.g. "0:15", "1:30", "02:45")
+            if (raw.contains(":")) {
+                String[] parts = raw.split(":");
+                if (parts.length == 2) {
+                    int hours = Integer.parseInt(parts[0].trim());
+                    int minutes = Integer.parseInt(parts[1].trim());
+                    if (hours >= 0 && minutes >= 0) {
+                        return hours + (minutes / 60.0);
+                    }
+                }
+                return defaultHours;
+            }
+            // Format minutes: "20m", "45 min", "90minuten"
+            if (raw.endsWith("minuten") || raw.endsWith("minute") || raw.endsWith("min") || raw.endsWith("m")) {
+                String numPart = raw.replaceAll("(minuten|minute|min|m)$", "").trim();
+                double minutes = Double.parseDouble(numPart);
+                return minutes >= 0 ? (minutes / 60.0) : defaultHours;
+            }
+            // Format hours: "1.5h", "2 std", "1.5 stunden"
+            if (raw.endsWith("stunden") || raw.endsWith("stunde") || raw.endsWith("std") || raw.endsWith("h")) {
+                String numPart = raw.replaceAll("(stunden|stunde|std|h)$", "").trim();
+                double hours = Double.parseDouble(numPart);
+                return hours >= 0 ? hours : defaultHours;
+            }
+            // Plain decimal hours (backwards compatible, e.g. "1.0", "2.5", "0.25")
+            double hours = Double.parseDouble(raw);
+            return hours >= 0 ? hours : defaultHours;
+        } catch (NumberFormatException e) {
+            return defaultHours;
+        }
     }
 
     @Override
@@ -546,14 +595,20 @@ public class RoomHeaterHandler extends BaseThingHandler {
             // Sort bookings by start date
             bookings.sort((b1, b2) -> b1.startDate.compareTo(b2.startDate));
 
-            // Read configuration for max duration filtering
+            // Read configuration for max duration and keyword filtering
             boolean enableFilter = getBooleanConfig("enableMaxDurationFilter", true);
             int maxDuration = getIntConfig("maxEventDuration", 10);
+            String ignoreKeyword = bridgeHandler.getIgnoreKeyword();
 
             ZonedDateTime now = ZonedDateTime.now();
             List<ChurchToolsAPI.Booking> upcoming = new java.util.ArrayList<>();
             for (ChurchToolsAPI.Booking booking : bookings) {
                 if (booking.endDate.isAfter(now)) {
+                    if (booking.containsIgnoreKeyword(ignoreKeyword)) {
+                        logger.debug("Ignoring booking '{}' (id={}) because it contains ignore keyword '{}'.",
+                                booking.caption, booking.id, ignoreKeyword);
+                        continue;
+                    }
                     long durationH = Duration.between(booking.startDate, booking.endDate).toHours();
                     if (!enableFilter || durationH <= maxDuration) {
                         upcoming.add(booking);
@@ -637,10 +692,10 @@ public class RoomHeaterHandler extends BaseThingHandler {
                     double dt3 = getDoubleConfig("deltaT3", 2.0);
                     double dt4 = getDoubleConfig("deltaT4", 4.0);
 
-                    double h1 = getDoubleConfig("vorlauf1", 1.0);
-                    double h2 = getDoubleConfig("vorlauf2", 2.5);
-                    double h3 = getDoubleConfig("vorlauf3", 5.0);
-                    double h4 = getDoubleConfig("vorlauf4", 8.0);
+                    double h1 = getVorlaufHoursConfig("vorlauf1", 1.0);
+                    double h2 = getVorlaufHoursConfig("vorlauf2", 2.5);
+                    double h3 = getVorlaufHoursConfig("vorlauf3", 5.0);
+                    double h4 = getVorlaufHoursConfig("vorlauf4", 8.0);
 
                     if (deltaT <= dt1) {
                         vorlaufH = h1;
@@ -658,7 +713,7 @@ public class RoomHeaterHandler extends BaseThingHandler {
                     latchedVorlaufZeit = null;
                 }
 
-                int vorlaufInMinuten = (int) (vorlaufH * 60.0);
+                int vorlaufInMinuten = (int) Math.round(vorlaufH * 60.0);
                 ZonedDateTime vorlaufZeit = eventStart.minusMinutes(vorlaufInMinuten);
 
                 // Latch preheating start once active for this event so rising room temperature does not pause preheating

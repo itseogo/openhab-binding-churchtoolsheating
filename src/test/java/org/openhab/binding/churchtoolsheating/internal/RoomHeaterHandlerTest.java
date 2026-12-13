@@ -62,6 +62,7 @@ public class RoomHeaterHandlerTest {
         when(bridge.getHandler()).thenReturn(bridgeHandler);
         when(bridgeHandler.getApi()).thenReturn(api);
         when(bridgeHandler.getRefreshInterval()).thenReturn(5);
+        when(bridgeHandler.getIgnoreKeyword()).thenReturn("#keineheizung");
 
         // Standard test config
         config.put("resourceId", 5);
@@ -694,6 +695,88 @@ public class RoomHeaterHandlerTest {
         verify(callback, never()).postCommand(
             eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)),
             any()
+        );
+    }
+
+    @Test
+    public void testParseDurationToHours_MinutesHHMMAndDecimalHours() {
+        assertEquals(0.25, RoomHeaterHandler.parseDurationToHours("0:15", 1.0), 0.0001);
+        assertEquals(1.5, RoomHeaterHandler.parseDurationToHours("1:30", 1.0), 0.0001);
+        assertEquals(20.0 / 60.0, RoomHeaterHandler.parseDurationToHours("20m", 1.0), 0.0001);
+        assertEquals(0.75, RoomHeaterHandler.parseDurationToHours("45 min", 1.0), 0.0001);
+        assertEquals(1.5, RoomHeaterHandler.parseDurationToHours("1,5h", 1.0), 0.0001);
+        assertEquals(2.5, RoomHeaterHandler.parseDurationToHours("2.5", 1.0), 0.0001);
+        assertEquals(3.0, RoomHeaterHandler.parseDurationToHours(new BigDecimal("3.0"), 1.0), 0.0001);
+        assertEquals(1.0, RoomHeaterHandler.parseDurationToHours("invalid", 1.0), 0.0001);
+    }
+
+    @Test
+    public void testPreheatCalculationWithMinutesAndHHMM() throws Exception {
+        List<ChurchToolsAPI.Booking> bookings = new ArrayList<>();
+        ChurchToolsAPI.Booking futureBooking = new ChurchToolsAPI.Booking();
+        futureBooking.id = 201;
+        futureBooking.caption = "Kurztermin";
+        ZonedDateTime eventStart = ZonedDateTime.now().plusHours(5);
+        futureBooking.startDate = eventStart;
+        futureBooking.endDate = eventStart.plusHours(2);
+        bookings.add(futureBooking);
+        when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
+
+        config.put("deltaT1", 0.5);
+        config.put("deltaT2", 1.0);
+        config.put("deltaT3", 2.0);
+        config.put("deltaT4", 4.0);
+        config.put("vorlauf1", "20m");
+        config.put("vorlauf2", "0:45");
+        config.put("vorlauf3", "1:30");
+        config.put("vorlauf4", "3:00");
+
+        // Target: 21 °C, Current: 20 °C -> DeltaT = 1.0 °C (Point 2 -> vorlauf2 = 0:45 = 45 min)
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(20.0));
+
+        ArgumentCaptor<State> stateCaptor = ArgumentCaptor.forClass(State.class);
+        verify(callback, atLeastOnce()).stateUpdated(
+            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START)),
+            stateCaptor.capture()
+        );
+
+        DateTimeType heatingStart = (DateTimeType) stateCaptor.getValue();
+        assertNotNull(heatingStart);
+        assertEquals(eventStart.minusMinutes(45).toEpochSecond(), heatingStart.getZonedDateTime().toEpochSecond(), 60);
+    }
+
+    @Test
+    public void testIgnoreKeywordHidesBookingAndDoesNotHeat() throws Exception {
+        List<ChurchToolsAPI.Booking> bookings = new ArrayList<>();
+
+        ChurchToolsAPI.Booking ignoredBooking = new ChurchToolsAPI.Booking();
+        ignoredBooking.id = 3624;
+        ignoredBooking.caption = "Bereichsleiter Weihnachtsfeier";
+        ignoredBooking.subtitle = "Bereichsleiter Weihnachtsfeier im Seminarraum";
+        ignoredBooking.note = "#keineheizung";
+        ignoredBooking.startDate = ZonedDateTime.now().minusMinutes(10);
+        ignoredBooking.endDate = ZonedDateTime.now().plusHours(2);
+        bookings.add(ignoredBooking);
+
+        when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
+
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+
+        // 1. Booking with #keineheizung MUST NOT be shown in openHAB upcomingEvent1
+        verify(callback, atLeastOnce()).stateUpdated(
+            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1)),
+            eq(new StringType("Keine Termine"))
+        );
+        verify(callback, atLeastOnce()).stateUpdated(
+            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START)),
+            eq(UnDefType.UNDEF)
+        );
+
+        // 2. Heating MUST NOT turn ON!
+        verify(callback, never()).postCommand(
+            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+            eq(OnOffType.ON)
         );
     }
 }
