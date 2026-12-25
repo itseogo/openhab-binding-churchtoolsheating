@@ -221,7 +221,7 @@ Number:Temperature Raum_Saal_currentTemperature "Ist-Temperatur [%.1f °C]" {
   14. **openHAB Add-ons Fork & Upstream-Qualitätsstandards (25.12.2026):**
      - Binding im `itseogo/openhab-addons` Fork (`C:\Users\jkid\Documents\openhab-addons`, Branch `churchtoolsheating-binding`, Commit `96c4a491`, openHAB `5.4.0-SNAPSHOT`) integriert (`bundles/org.openhab.binding.churchtoolsheating`, `bundles/pom.xml`, `bom/openhab-addons/pom.xml`, `CODEOWNERS`).
      - Alle Java-Klassen mit EPL-2.0-Lizenzheader, `@author`, `@NonNullByDefault` / `@Nullable`, Spotless-Formatierung und sauberer Fehlerbehandlung (`IOException` statt `RuntimeException`, `.equals()` statt `==`) auf openHAB-Upstream-Niveau gebracht.
-     - Voller openHAB-Build inkl. `markdownlint`, `spotless`, Eclipse JDT Null-Analyse, 28 Unit-Tests, `xml:validate`, Static Analysis Tool (Checkstyle/PMD/SpotBugs: 0 Fehler, 0 Warnungen) und `karaf:verify` erfolgreich. Code-Stand inkl. englischer `thing-types.xml` + `OH-INF/i18n/churchtoolsheating.properties` & `churchtoolsheating_de.properties` zurück in das Standalone-Repo synchronisiert.
+     - Voller openHAB-Build inkl. `markdownlint`, `spotless`, Eclipse JDT Null-Analyse, 28 Unit-Tests, `xml:validate`, Static Analysis Tool (Checkstyle/PMD/SpotBugs: 0 Fehler, 0 Warnungen), `karaf:verify` und 10 s HTTP-Connect/Read-Timeouts + `conn.disconnect()` erfolgreich. Code-Stand inkl. englischer `thing-types.xml` + `OH-INF/i18n/churchtoolsheating.properties` & `churchtoolsheating_de.properties` zurück in das Standalone-Repo synchronisiert.
 
 ---
 
