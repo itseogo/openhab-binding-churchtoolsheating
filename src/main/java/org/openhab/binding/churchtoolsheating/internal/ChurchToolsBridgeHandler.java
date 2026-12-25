@@ -1,27 +1,47 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
 package org.openhab.binding.churchtoolsheating.internal;
 
+import java.util.Hashtable;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.FrameworkUtil;
 import org.osgi.framework.ServiceRegistration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.openhab.core.config.core.Configuration;
-import java.util.Hashtable;
 
+/**
+ * The {@link ChurchToolsBridgeHandler} manages the connection to the ChurchTools API.
+ *
+ * @author itseogo - Initial contribution
+ */
+@NonNullByDefault
 public class ChurchToolsBridgeHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(ChurchToolsBridgeHandler.class);
-    private ChurchToolsAPI api;
-    private ChurchToolsDiscoveryService discoveryService;
-    private ServiceRegistration<?> discoveryRegistration;
+    private @Nullable ChurchToolsAPI api;
+    private @Nullable ChurchToolsDiscoveryService discoveryService;
+    private @Nullable ServiceRegistration<?> discoveryRegistration;
 
     public ChurchToolsBridgeHandler(Bridge bridge) {
         super(bridge);
@@ -31,46 +51,50 @@ public class ChurchToolsBridgeHandler extends BaseBridgeHandler {
     public void initialize() {
         logger.debug("Initializing ChurchTools API Bridge");
         Configuration config = getThing().getConfiguration();
-        
+
         String url = (String) config.get("url");
         String token = (String) config.get("token");
 
         if (url == null || url.isEmpty() || token == null || token.isEmpty()) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "URL und Token werden benötigt");
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "URL and token are required");
             return;
         }
 
         try {
-            api = new ChurchToolsAPI(url, token);
+            ChurchToolsAPI localApi = new ChurchToolsAPI(url, token);
+            this.api = localApi;
             // Quick test connection
-            api.getResources(null); 
+            localApi.getResources(null);
             updateStatus(ThingStatus.ONLINE);
-            
+
             Integer roomTypeId = null;
             Object roomTypeObj = config.get("roomResourceTypeId");
-            if (roomTypeObj instanceof Number) {
-                roomTypeId = ((Number) roomTypeObj).intValue();
-            } else if (roomTypeObj instanceof String) {
+            if (roomTypeObj instanceof Number numberVal) {
+                roomTypeId = numberVal.intValue();
+            } else if (roomTypeObj instanceof String stringVal) {
                 try {
-                    roomTypeId = Integer.parseInt((String) roomTypeObj);
-                } catch (NumberFormatException e) {}
+                    roomTypeId = Integer.parseInt(stringVal);
+                } catch (NumberFormatException e) {
+                    logger.debug("Invalid roomResourceTypeId '{}'", stringVal);
+                }
             }
 
             // Register Discovery Service
-            discoveryService = new ChurchToolsDiscoveryService(getThing().getUID(), api, roomTypeId);
-            discoveryService.start();
+            ChurchToolsDiscoveryService localDiscovery = new ChurchToolsDiscoveryService(getThing().getUID(), localApi,
+                    roomTypeId);
+            this.discoveryService = localDiscovery;
+            localDiscovery.start();
 
             BundleContext bc = FrameworkUtil.getBundle(ChurchToolsBridgeHandler.class).getBundleContext();
             if (bc != null) {
                 Hashtable<String, Object> props = new Hashtable<>();
-                discoveryRegistration = bc.registerService(DiscoveryService.class.getName(), discoveryService, props);
-                
+                discoveryRegistration = bc.registerService(DiscoveryService.class.getName(), localDiscovery, props);
+
                 // Trigger an initial scan
-                discoveryService.triggerScan();
+                localDiscovery.triggerScan();
             }
-            
         } catch (Exception e) {
-            logger.error("Failed to connect to ChurchTools: {}", e.getMessage());
+            logger.warn("Failed to connect to ChurchTools: {}", e.getMessage());
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
@@ -82,30 +106,34 @@ public class ChurchToolsBridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void dispose() {
-        if (discoveryRegistration != null) {
-            discoveryRegistration.unregister();
+        ServiceRegistration<?> registration = discoveryRegistration;
+        if (registration != null) {
+            registration.unregister();
             discoveryRegistration = null;
         }
-        if (discoveryService != null) {
-            discoveryService.stop();
+        ChurchToolsDiscoveryService localDiscovery = discoveryService;
+        if (localDiscovery != null) {
+            localDiscovery.stop();
         }
         super.dispose();
     }
-    
-    public ChurchToolsAPI getApi() {
+
+    public @Nullable ChurchToolsAPI getApi() {
         return api;
     }
-    
+
     public int getRefreshInterval() {
         Configuration config = getThing().getConfiguration();
         int interval = 15;
         Object val = config.get("refreshInterval");
-        if (val instanceof Number) {
-            interval = ((Number) val).intValue();
-        } else if (val instanceof String) {
+        if (val instanceof Number numberVal) {
+            interval = numberVal.intValue();
+        } else if (val instanceof String stringVal) {
             try {
-                interval = Integer.parseInt((String) val);
-            } catch (NumberFormatException e) {}
+                interval = Integer.parseInt(stringVal);
+            } catch (NumberFormatException e) {
+                logger.debug("Invalid refreshInterval '{}'", stringVal);
+            }
         }
         return interval > 0 ? interval : 15; // default to 15 if invalid or <= 0
     }

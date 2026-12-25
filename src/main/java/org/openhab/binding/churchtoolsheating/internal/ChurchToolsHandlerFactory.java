@@ -1,11 +1,24 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
 package org.openhab.binding.churchtoolsheating.internal;
 
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.events.Event;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.events.EventSubscriber;
@@ -25,18 +38,23 @@ import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceCardinality;
 import org.osgi.service.component.annotations.ReferencePolicy;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
-@Component(service = { ThingHandlerFactory.class, EventSubscriber.class }, immediate = true)
+/**
+ * The {@link ChurchToolsHandlerFactory} is responsible for creating things and
+ * thing handlers.
+ *
+ * @author itseogo - Initial contribution
+ */
+@Component(configurationPid = "binding.churchtoolsheating", service = { ThingHandlerFactory.class,
+        EventSubscriber.class }, immediate = true)
+@NonNullByDefault
 public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implements EventSubscriber {
 
-    private final Logger logger = LoggerFactory.getLogger(ChurchToolsHandlerFactory.class);
     private final Map<ThingUID, RoomHeaterHandler> activeHandlers = new ConcurrentHashMap<>();
 
-    private volatile ItemChannelLinkRegistry linkRegistry;
-    private volatile EventPublisher eventPublisher;
-    private volatile ItemRegistry itemRegistry;
+    private volatile @Nullable ItemChannelLinkRegistry linkRegistry;
+    private volatile @Nullable EventPublisher eventPublisher;
+    private volatile @Nullable ItemRegistry itemRegistry;
 
     @Reference(cardinality = ReferenceCardinality.OPTIONAL, policy = ReferencePolicy.DYNAMIC)
     public void setItemChannelLinkRegistry(ItemChannelLinkRegistry linkRegistry) {
@@ -47,7 +65,7 @@ public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implement
     }
 
     public void unsetItemChannelLinkRegistry(ItemChannelLinkRegistry linkRegistry) {
-        if (this.linkRegistry == linkRegistry) {
+        if (linkRegistry.equals(this.linkRegistry)) {
             this.linkRegistry = null;
             for (RoomHeaterHandler handler : activeHandlers.values()) {
                 handler.setItemChannelLinkRegistry(null);
@@ -64,7 +82,7 @@ public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implement
     }
 
     public void unsetEventPublisher(EventPublisher eventPublisher) {
-        if (this.eventPublisher == eventPublisher) {
+        if (eventPublisher.equals(this.eventPublisher)) {
             this.eventPublisher = null;
             for (RoomHeaterHandler handler : activeHandlers.values()) {
                 handler.setEventPublisher(null);
@@ -81,7 +99,7 @@ public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implement
     }
 
     public void unsetItemRegistry(ItemRegistry itemRegistry) {
-        if (this.itemRegistry == itemRegistry) {
+        if (itemRegistry.equals(this.itemRegistry)) {
             this.itemRegistry = null;
             for (RoomHeaterHandler handler : activeHandlers.values()) {
                 handler.setItemRegistry(null);
@@ -96,7 +114,7 @@ public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implement
     }
 
     @Override
-    protected ThingHandler createHandler(Thing thing) {
+    protected @Nullable ThingHandler createHandler(Thing thing) {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (ChurchToolsHeatingBindingConstants.THING_TYPE_API.equals(thingTypeUID)) {
@@ -123,41 +141,36 @@ public class ChurchToolsHandlerFactory extends BaseThingHandlerFactory implement
 
     @Override
     public Set<String> getSubscribedEventTypes() {
-        return Collections.singleton(ItemStateChangedEvent.TYPE);
+        return Set.of(ItemStateChangedEvent.TYPE);
     }
 
     @Override
     public void receive(Event event) {
-        if (event instanceof ItemStateChangedEvent) {
+        if (event instanceof ItemStateChangedEvent stateChangedEvent) {
             String source = event.getSource();
             if (source != null && source.contains("churchtoolsheating")) {
                 // Ignore state changes emitted directly by our own binding channels
                 return;
             }
-            ItemStateChangedEvent stateChangedEvent = (ItemStateChangedEvent) event;
             String itemName = stateChangedEvent.getItemName();
             State newState = stateChangedEvent.getItemState();
 
-            if (itemName != null && newState != null) {
-                Set<ThingUID> handledThings = new HashSet<>();
-                ItemChannelLinkRegistry registry = this.linkRegistry;
-                if (registry != null) {
-                    Set<ChannelUID> boundChannels = registry.getBoundChannels(itemName);
-                    if (boundChannels != null && !boundChannels.isEmpty()) {
-                        for (ChannelUID channelUID : boundChannels) {
-                            RoomHeaterHandler handler = activeHandlers.get(channelUID.getThingUID());
-                            if (handler != null) {
-                                handledThings.add(channelUID.getThingUID());
-                                handler.processChannelState(channelUID.getId(), newState, false);
-                            }
-                        }
+            Set<ThingUID> handledThings = new HashSet<>();
+            ItemChannelLinkRegistry registry = this.linkRegistry;
+            if (registry != null) {
+                Set<ChannelUID> boundChannels = registry.getBoundChannels(itemName);
+                for (ChannelUID channelUID : boundChannels) {
+                    RoomHeaterHandler handler = activeHandlers.get(channelUID.getThingUID());
+                    if (handler != null) {
+                        handledThings.add(channelUID.getThingUID());
+                        handler.processChannelState(channelUID.getId(), newState, false);
                     }
                 }
+            }
 
-                for (Map.Entry<ThingUID, RoomHeaterHandler> entry : activeHandlers.entrySet()) {
-                    if (!handledThings.contains(entry.getKey())) {
-                        entry.getValue().onItemNameStateChanged(itemName, newState);
-                    }
+            for (Map.Entry<ThingUID, RoomHeaterHandler> entry : activeHandlers.entrySet()) {
+                if (!handledThings.contains(entry.getKey())) {
+                    entry.getValue().onItemNameStateChanged(itemName, newState);
                 }
             }
         }

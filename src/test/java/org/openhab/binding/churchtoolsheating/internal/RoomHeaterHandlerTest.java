@@ -1,3 +1,15 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
 package org.openhab.binding.churchtoolsheating.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -96,10 +108,14 @@ public class RoomHeaterHandlerTest {
 
     @Test
     public void testTemperatureInputsVariousTypes() {
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new QuantityType<>("18.5 °C"));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(19.0));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new StringType("19.5"));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new QuantityType<>("18.5 °C"));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new DecimalType(19.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new StringType("19.5"));
     }
 
     @Test
@@ -109,13 +125,11 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(1), false);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            any(DateTimeType.class)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                any(DateTimeType.class));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
     }
 
     @Test
@@ -126,13 +140,11 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(3), false);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                eq(UnDefType.UNDEF));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
     }
 
     @Test
@@ -146,12 +158,12 @@ public class RoomHeaterHandlerTest {
         bookings.add(activeBooking);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
 
         reset(callback);
 
@@ -160,28 +172,25 @@ public class RoomHeaterHandlerTest {
 
         // 1. Manual override must be set to 6h OFF override (DateTimeType, NOT UNDEF!)
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            any(DateTimeType.class)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                any(DateTimeType.class));
         // 2. Relay turned OFF!
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         // 3. Automatik must NEVER override back to Komfort (1)!
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(1))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(1)));
 
         // 4. Actuator reports back the lower off-temperature (12 °C / 17 °C) from KNX bus:
         // Must NOT clear manual override!
         reset(callback);
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, new DecimalType(17.0), false);
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP,
+                new DecimalType(17.0), false);
         verify(callback, never()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                eq(UnDefType.UNDEF));
     }
 
     @Test
@@ -195,7 +204,8 @@ public class RoomHeaterHandlerTest {
         bookings.add(activeBooking);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(3), false);
 
         reset(callback);
@@ -204,19 +214,18 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(1), false);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                eq(UnDefType.UNDEF));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
     }
 
     @Test
     public void testDisablingHeatingAutomation_HandsOffNoKnXCommands() throws Exception {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         reset(callback);
 
@@ -224,22 +233,15 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, OnOffType.OFF);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED)),
+                eq(OnOffType.OFF));
         // ABSOLUTE HANDS-OFF: No outgoing commands sent
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            any()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)), any());
+        verify(callback, never())
+                .postCommand(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            any()
-        );
-        verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)),
-            any()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)), any());
     }
 
     @Test
@@ -250,18 +252,14 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(1), true);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            any(DateTimeType.class)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                any(DateTimeType.class));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
         // Ensure no echo postCommand on HVAC_MODE to avoid infinite command storms
-        verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            any()
-        );
+        verify(callback, never())
+                .postCommand(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
     }
 
     @Test
@@ -286,14 +284,15 @@ public class RoomHeaterHandlerTest {
         config.put("vorlauf4", 8.0);
 
         // Target: 21 °C, Current: 19 °C -> DeltaT = 2.0 °C (Exact point 3 -> vorlauf3 = 5.0h)
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(19.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new DecimalType(19.0));
 
         ArgumentCaptor<State> stateCaptor = ArgumentCaptor.forClass(State.class);
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START)),
-            stateCaptor.capture()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START)),
+                stateCaptor.capture());
 
         DateTimeType heatingStart = (DateTimeType) stateCaptor.getValue();
         assertNotNull(heatingStart);
@@ -315,19 +314,20 @@ public class RoomHeaterHandlerTest {
         config.put("enableMaxDurationFilter", true);
         config.put("maxEventDuration", 10); // max 10 hours
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // Long event filtered out -> Room must NEVER turn relay ON!
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
     }
 
     @Test
     public void testNoLoopOnIdenticalHvacModeOrDisplayChannels() throws Exception {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // Now the room is initialized and in idle offHvacMode (3)
         reset(callback);
@@ -336,11 +336,13 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(3), false);
 
         verify(callback, never()).postCommand(any(), any());
-        verify(callback, never()).stateUpdated(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
+        verify(callback, never()).stateUpdated(
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
 
         // Sending an update to a display channel (e.g. upcomingEvent1) must NOT trigger heating evaluation or commands
         reset(callback);
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1, new StringType("Gottesdienst"), false);
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1,
+                new StringType("Gottesdienst"), false);
 
         verify(callback, never()).postCommand(any(), any());
         verify(callback, never()).stateUpdated(any(), any());
@@ -363,7 +365,8 @@ public class RoomHeaterHandlerTest {
         bookings.add(activeBooking);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.5));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.5));
 
         // Verify direct command sent to EK-Heizung-Betriebsart (Komfort = 1)
         ArgumentCaptor<ItemCommandEvent> eventCaptor = ArgumentCaptor.forClass(ItemCommandEvent.class);
@@ -372,10 +375,12 @@ public class RoomHeaterHandlerTest {
         boolean foundHvacModeCmd = false;
         boolean foundTargetTempCmd = false;
         for (ItemCommandEvent event : eventCaptor.getAllValues()) {
-            if ("EK-Heizung-Betriebsart".equals(event.getItemName()) && new DecimalType(1).equals(event.getItemCommand())) {
+            if ("EK-Heizung-Betriebsart".equals(event.getItemName())
+                    && new DecimalType(1).equals(event.getItemCommand())) {
                 foundHvacModeCmd = true;
             }
-            if ("Temperatur EK soll".equals(event.getItemName()) && new DecimalType(21.5).equals(event.getItemCommand())) {
+            if ("Temperatur EK soll".equals(event.getItemName())
+                    && new DecimalType(21.5).equals(event.getItemCommand())) {
                 foundTargetTempCmd = true;
             }
         }
@@ -400,7 +405,8 @@ public class RoomHeaterHandlerTest {
         // Mock persisted targetTemperature item (21.5 °C) linked to CHANNEL_TARGET_TEMPERATURE
         Item targetTempItem = mock(Item.class);
         when(targetTempItem.getState()).thenReturn(new DecimalType(21.5));
-        when(linkRegistry.getLinkedItems(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE))))
+        when(linkRegistry.getLinkedItems(
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE))))
                 .thenReturn(Collections.singleton(targetTempItem));
 
         // Mock persisted currentTemp item (12.8 °C) in ItemRegistry
@@ -418,17 +424,20 @@ public class RoomHeaterHandlerTest {
 
         boolean sent21_5 = false;
         for (ItemCommandEvent event : eventCaptor.getAllValues()) {
-            if ("Temperatur EK soll".equals(event.getItemName()) && new DecimalType(21.5).equals(event.getItemCommand())) {
+            if ("Temperatur EK soll".equals(event.getItemName())
+                    && new DecimalType(21.5).equals(event.getItemCommand())) {
                 sent21_5 = true;
             }
         }
-        assertTrue(sent21_5, "Binding should have synced 21.5 °C from persisted targetTemperature item instead of sending 20.0 °C");
+        assertTrue(sent21_5,
+                "Binding should have synced 21.5 °C from persisted targetTemperature item instead of sending 20.0 °C");
     }
 
     @Test
     public void testFrostModeInIdleRoom_DoesNotFlipFlopBackToNacht() throws Exception {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // Room is now in idle state (offHvacMode = 3 Nacht)
         reset(callback);
@@ -438,13 +447,11 @@ public class RoomHeaterHandlerTest {
 
         // Binding must update channel state to 4 (Frost) and MUST NEVER send postCommand(3) back!
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(3))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(3)));
         verify(callback, never()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(3))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(3)));
     }
 
     @Test
@@ -452,17 +459,16 @@ public class RoomHeaterHandlerTest {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
 
         // On first evaluation after startup/JAR update when idle (no active event):
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // Because relayState starts as null, it MUST explicitly set heatingRelay = OFF and actualHeatingStart = UNDEF
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
+                eq(UnDefType.UNDEF));
     }
 
     @Test
@@ -476,7 +482,8 @@ public class RoomHeaterHandlerTest {
         bookings.add(activeBooking);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // User activates manual OFF override (Nacht = 3) during active event
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(3), false);
@@ -484,28 +491,27 @@ public class RoomHeaterHandlerTest {
 
         // 1. An in-flight ItemStateChangedEvent (isExplicitCommand = false) with UNDEF on CHANNEL_MANUAL_OVERRIDE_UNTIL
         // MUST BE IGNORED and must NOT reset the active manual override or turn heating back on!
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF, false);
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF,
+                false);
 
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
         verify(callback, never()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                eq(UnDefType.UNDEF));
 
-        // 2. An explicit command (isExplicitCommand = true) from user clicking Reset MUST reset manual override and resume heating!
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF, true);
+        // 2. An explicit command (isExplicitCommand = true) from user clicking Reset MUST reset manual override and
+        // resume heating!
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF,
+                true);
 
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                eq(UnDefType.UNDEF));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
     }
 
     @Test
@@ -522,60 +528,57 @@ public class RoomHeaterHandlerTest {
         bookings.add(endingSoonBooking);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // 1. Event is still shown in upcomingEvent1 display channel until actual endDate
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1)),
-            eq(new StringType("Gottesdienst"))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1)),
+                eq(new StringType("Gottesdienst")));
 
-        // 2. Because we are within the last 30 minutes before endDate, heating relay MUST be OFF and HVAC mode MUST be 3 (Nacht)!
+        // 2. Because we are within the last 30 minutes before endDate, heating relay MUST be OFF and HVAC mode MUST be
+        // 3 (Nacht)!
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(3))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(3)));
     }
 
     @Test
     public void testSetpointChange_DoesNotChangeHvacMode_RequiresMoreThan1Degree() throws Exception {
         config.put("offTemperature", 10.0);
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // Room is idle at offTemperature = 10.0 °C, HVAC mode = 3 (Nacht)
         reset(callback);
 
-        // 1. Small change of +0.5 °C (10.0 -> 10.5 °C, e.g. old rule or minor jitter) MUST NOT trigger manual override or change HVAC mode!
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, new DecimalType(10.5), false);
+        // 1. Small change of +0.5 °C (10.0 -> 10.5 °C, e.g. old rule or minor jitter) MUST NOT trigger manual override
+        // or change HVAC mode!
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP,
+                new DecimalType(10.5), false);
         verify(callback, never()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            any(DateTimeType.class)
-        );
-        verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            any()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                any(DateTimeType.class));
+        verify(callback, never())
+                .postCommand(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
 
-        // 2. Setpoint change > 1.0 °C (10.5 -> 20.0 °C) MUST activate manual override, turn relay ON, but NEVER change HVAC mode!
+        // 2. Setpoint change > 1.0 °C (10.5 -> 20.0 °C) MUST activate manual override, turn relay ON, but NEVER change
+        // HVAC mode!
         reset(callback);
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, new DecimalType(20.0), false);
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP,
+                new DecimalType(20.0), false);
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
-            any(DateTimeType.class)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL)),
+                any(DateTimeType.class));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
-        verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            any()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
+        verify(callback, never())
+                .postCommand(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
     }
 
     @Test
@@ -592,28 +595,28 @@ public class RoomHeaterHandlerTest {
 
         // Target = 22.0 °C, Current = 21.0 °C -> deltaT = 1.0 °C -> vorlauf2 = 2.5h (150 min)
         // Since event is in 120 min (< 150 min), preheating starts immediately!
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(22.0));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(22.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new DecimalType(21.0));
 
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
         reset(callback);
 
         // Now room warms up from 21.0 °C to 21.6 °C (deltaT = 0.4 °C <= dt1=0.5 -> raw vorlauf1 = 1.0h = 60 min).
         // Without latching, raw vorlaufZeit would move to (now + 60 min) and turn heating OFF.
         // With latching, preheating MUST stay ON!
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(21.6));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new DecimalType(21.6));
 
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(3))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(3)));
     }
 
     @Test
@@ -628,51 +631,47 @@ public class RoomHeaterHandlerTest {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
         // Room starts heating automatically for the event
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(22.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(22.0));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(1))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(1)));
 
         reset(callback);
 
         // User turns Heizautomatik OFF during automatic event heating:
-        // MUST turn heatingRelay OFF, actualHeatingStart UNDEF, AND turn KNX off once (offHvacMode=3, offTemperature=17.0 °C)!
+        // MUST turn heatingRelay OFF, actualHeatingStart UNDEF, AND turn KNX off once (offHvacMode=3,
+        // offTemperature=17.0 °C)!
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, OnOffType.OFF, true);
 
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
+                eq(UnDefType.UNDEF));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            eq(new DecimalType(3))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
+                eq(new DecimalType(3)));
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)),
-            eq(new QuantityType<>("17.0 °C"))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)),
+                eq(new QuantityType<>("17.0 °C")));
     }
 
     @Test
     public void testDisablingAutomationWhileInManualMode_TurnsRelayOffButLeavesKnxUntouched() throws Exception {
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(new ArrayList<>());
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(22.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(22.0));
 
         // User puts room into Manual Mode (Komfort = 1) outside of any event
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(1), false);
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
 
         reset(callback);
 
@@ -681,21 +680,15 @@ public class RoomHeaterHandlerTest {
         handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, OnOffType.OFF, true);
 
         verify(callback, atLeastOnce()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.OFF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.OFF));
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START)),
+                eq(UnDefType.UNDEF));
+        verify(callback, never())
+                .postCommand(eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)), any());
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE)),
-            any()
-        );
-        verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)),
-            any()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP)), any());
     }
 
     @Test
@@ -732,14 +725,15 @@ public class RoomHeaterHandlerTest {
         config.put("vorlauf4", "3:00");
 
         // Target: 21 °C, Current: 20 °C -> DeltaT = 1.0 °C (Point 2 -> vorlauf2 = 0:45 = 45 min)
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, new DecimalType(20.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE,
+                new DecimalType(20.0));
 
         ArgumentCaptor<State> stateCaptor = ArgumentCaptor.forClass(State.class);
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START)),
-            stateCaptor.capture()
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START)),
+                stateCaptor.capture());
 
         DateTimeType heatingStart = (DateTimeType) stateCaptor.getValue();
         assertNotNull(heatingStart);
@@ -761,22 +755,20 @@ public class RoomHeaterHandlerTest {
 
         when(api.getBookings(eq(5), anyBoolean())).thenReturn(bookings);
 
-        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE, new DecimalType(21.0));
+        handler.processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE,
+                new DecimalType(21.0));
 
         // 1. Booking with #keineheizung MUST NOT be shown in openHAB upcomingEvent1
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1)),
-            eq(new StringType("Keine Termine"))
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_1)),
+                eq(new StringType("Keine Termine")));
         verify(callback, atLeastOnce()).stateUpdated(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START)),
-            eq(UnDefType.UNDEF)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START)),
+                eq(UnDefType.UNDEF));
 
         // 2. Heating MUST NOT turn ON!
         verify(callback, never()).postCommand(
-            eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
-            eq(OnOffType.ON)
-        );
+                eq(new ChannelUID(thingUID, ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY)),
+                eq(OnOffType.ON));
     }
 }

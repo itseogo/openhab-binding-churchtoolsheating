@@ -1,14 +1,29 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
 package org.openhab.binding.churchtoolsheating.internal;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
-import org.openhab.core.config.core.Configuration;
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.events.EventPublisher;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemNotFoundException;
@@ -24,6 +39,8 @@ import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
@@ -31,11 +48,17 @@ import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+/**
+ * The {@link RoomHeaterHandler} handles heating automation for a single ChurchTools room resource.
+ *
+ * @author itseogo - Initial contribution
+ */
+@NonNullByDefault
 public class RoomHeaterHandler extends BaseThingHandler {
 
     private final Logger logger = LoggerFactory.getLogger(RoomHeaterHandler.class);
-    
-    private ScheduledFuture<?> pollingJob;
+
+    private @Nullable ScheduledFuture<?> pollingJob;
     private double currentTemp = 20.0;
     private double targetTemp = 20.0;
     private boolean summerMode = false;
@@ -44,66 +67,70 @@ public class RoomHeaterHandler extends BaseThingHandler {
     private boolean currentTempReceived = false;
     private boolean heatingEnabledReceived = false;
     private boolean summerModeReceived = false;
-    private OnOffType relayState = null;
+    private @Nullable OnOffType relayState = null;
     private OnOffType targetRelayState = OnOffType.OFF;
 
-    private ZonedDateTime manualOverrideUntil = null;
-    private java.math.BigDecimal expectedHvacMode = null;
-    private Double expectedActuatorTargetTemp = null;
+    private @Nullable ZonedDateTime manualOverrideUntil = null;
+    private @Nullable BigDecimal expectedHvacMode = null;
+    private @Nullable Double expectedActuatorTargetTemp = null;
     private OnOffType previousTargetRelayState = OnOffType.OFF;
-    private ZonedDateTime latchedHeatingEventStart = null;
-    private ZonedDateTime latchedVorlaufZeit = null;
-    
-    private List<ChurchToolsAPI.Booking> cachedBookings = null;
+    private @Nullable ZonedDateTime latchedHeatingEventStart = null;
+    private @Nullable ZonedDateTime latchedVorlaufZeit = null;
+
+    private @Nullable List<ChurchToolsAPI.Booking> cachedBookings = null;
     private long lastApiFetchTime = 0;
 
-    private volatile EventPublisher eventPublisher = null;
-    private volatile ItemChannelLinkRegistry linkRegistry = null;
-    private volatile ItemRegistry itemRegistry = null;
+    private volatile @Nullable EventPublisher eventPublisher = null;
+    private volatile @Nullable ItemChannelLinkRegistry linkRegistry = null;
+    private volatile @Nullable ItemRegistry itemRegistry = null;
 
-    public void setEventPublisher(EventPublisher eventPublisher) {
+    public RoomHeaterHandler(Thing thing) {
+        super(thing);
+    }
+
+    public void setEventPublisher(@Nullable EventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
     }
 
-    public void setItemChannelLinkRegistry(ItemChannelLinkRegistry linkRegistry) {
+    public void setItemChannelLinkRegistry(@Nullable ItemChannelLinkRegistry linkRegistry) {
         this.linkRegistry = linkRegistry;
     }
 
-    public void setItemRegistry(ItemRegistry itemRegistry) {
+    public void setItemRegistry(@Nullable ItemRegistry itemRegistry) {
         this.itemRegistry = itemRegistry;
     }
 
-    private Double parseTemperatureState(State state) {
-        if (state instanceof QuantityType) {
-            return ((QuantityType<?>) state).toBigDecimal().doubleValue();
-        } else if (state instanceof DecimalType) {
-            return ((DecimalType) state).toBigDecimal().doubleValue();
+    private @Nullable Double parseTemperatureState(@Nullable State state) {
+        if (state instanceof QuantityType<?> quantityState) {
+            return quantityState.toBigDecimal().doubleValue();
+        } else if (state instanceof DecimalType decimalState) {
+            return decimalState.toBigDecimal().doubleValue();
         } else if (state instanceof StringType) {
             try {
                 return Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
-            } catch (NumberFormatException e) {}
+            } catch (NumberFormatException e) {
+                logger.debug("Could not parse temperature state '{}'", state);
+            }
         }
         return null;
     }
 
-    private State getChannelItemState(String channelId) {
+    private @Nullable State getChannelItemState(String channelId) {
         ItemChannelLinkRegistry linkReg = this.linkRegistry;
         if (linkReg != null) {
             ChannelUID channelUID = new ChannelUID(getThing().getUID(), channelId);
             Set<Item> items = linkReg.getLinkedItems(channelUID);
-            if (items != null) {
-                for (Item item : items) {
-                    State st = item.getState();
-                    if (st != null && !(st instanceof UnDefType)) {
-                        return st;
-                    }
+            for (Item item : items) {
+                State st = item.getState();
+                if (!(st instanceof UnDefType)) {
+                    return st;
                 }
             }
         }
         return null;
     }
 
-    private State getConfiguredItemState(String configKey) {
+    private @Nullable State getConfiguredItemState(String configKey) {
         Object cfg = getConfig().get(configKey);
         if (cfg != null) {
             String itemName = cfg.toString().trim();
@@ -113,7 +140,7 @@ public class RoomHeaterHandler extends BaseThingHandler {
                     try {
                         Item item = itemReg.getItem(itemName);
                         State st = item.getState();
-                        if (st != null && !(st instanceof UnDefType)) {
+                        if (!(st instanceof UnDefType)) {
                             return st;
                         }
                     } catch (ItemNotFoundException e) {
@@ -172,19 +199,19 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 ItemChannelLinkRegistry registry = this.linkRegistry;
                 if (registry != null) {
                     Set<ChannelUID> boundChannels = registry.getBoundChannels(itemName);
-                    if (boundChannels != null) {
-                        ChannelUID thisChannelUID = new ChannelUID(getThing().getUID(), channelId);
-                        if (boundChannels.contains(thisChannelUID)) {
-                            logger.debug("Item {} is already bound to channel {}, skipping direct EventPublisher command.", itemName, channelId);
-                            return;
-                        }
+                    ChannelUID thisChannelUID = new ChannelUID(getThing().getUID(), channelId);
+                    if (boundChannels.contains(thisChannelUID)) {
+                        logger.debug("Item {} is already bound to channel {}, skipping direct EventPublisher command.",
+                                itemName, channelId);
+                        return;
                     }
                 }
 
                 EventPublisher publisher = this.eventPublisher;
                 if (publisher != null) {
                     try {
-                        publisher.post(ItemEventFactory.createCommandEvent(itemName, command, "org.openhab.binding.churchtoolsheating"));
+                        publisher.post(ItemEventFactory.createCommandEvent(itemName, command,
+                                "org.openhab.binding.churchtoolsheating"));
                         logger.info("Sent direct command {} to configured item {}", command, itemName);
                     } catch (Exception e) {
                         logger.warn("Failed to send direct command to item {}: {}", itemName, e.getMessage());
@@ -194,34 +221,52 @@ public class RoomHeaterHandler extends BaseThingHandler {
         }
     }
 
-    public RoomHeaterHandler(Thing thing) {
-        super(thing);
-    }
-
     int getIntConfig(String key, int defaultVal) {
         Object val = getConfig().get(key);
-        if (val == null) return defaultVal;
-        if (val instanceof Number) return ((Number) val).intValue();
-        if (val instanceof String) {
-            try { return Integer.parseInt((String) val); } catch (NumberFormatException e) {}
+        if (val == null) {
+            return defaultVal;
+        }
+        if (val instanceof Number numberVal) {
+            return numberVal.intValue();
+        }
+        if (val instanceof String stringVal) {
+            try {
+                return Integer.parseInt(stringVal);
+            } catch (NumberFormatException e) {
+                logger.debug("Invalid int config '{}' for key '{}'", stringVal, key);
+            }
         }
         return defaultVal;
     }
 
     boolean getBooleanConfig(String key, boolean defaultVal) {
         Object val = getConfig().get(key);
-        if (val == null) return defaultVal;
-        if (val instanceof Boolean) return (Boolean) val;
-        if (val instanceof String) return Boolean.parseBoolean((String) val);
+        if (val == null) {
+            return defaultVal;
+        }
+        if (val instanceof Boolean boolVal) {
+            return boolVal;
+        }
+        if (val instanceof String stringVal) {
+            return Boolean.parseBoolean(stringVal);
+        }
         return defaultVal;
     }
 
     double getDoubleConfig(String key, double defaultVal) {
         Object val = getConfig().get(key);
-        if (val == null) return defaultVal;
-        if (val instanceof Number) return ((Number) val).doubleValue();
-        if (val instanceof String) {
-            try { return Double.parseDouble(((String) val).trim().replace(',', '.')); } catch (NumberFormatException e) {}
+        if (val == null) {
+            return defaultVal;
+        }
+        if (val instanceof Number numberVal) {
+            return numberVal.doubleValue();
+        }
+        if (val instanceof String stringVal) {
+            try {
+                return Double.parseDouble(stringVal.trim().replace(',', '.'));
+            } catch (NumberFormatException e) {
+                logger.debug("Invalid double config '{}' for key '{}'", stringVal, key);
+            }
         }
         return defaultVal;
     }
@@ -230,15 +275,15 @@ public class RoomHeaterHandler extends BaseThingHandler {
         return parseDurationToHours(getConfig().get(key), defaultHours);
     }
 
-    static double parseDurationToHours(Object val, double defaultHours) {
+    static double parseDurationToHours(@Nullable Object val, double defaultHours) {
         if (val == null) {
             return defaultHours;
         }
-        if (val instanceof Number) {
-            double num = ((Number) val).doubleValue();
+        if (val instanceof Number numberVal) {
+            double num = numberVal.doubleValue();
             return num >= 0 ? num : defaultHours;
         }
-        String raw = val.toString().trim().toLowerCase().replace(',', '.');
+        String raw = val.toString().trim().toLowerCase(Locale.ROOT).replace(',', '.');
         if (raw.isEmpty()) {
             return defaultHours;
         }
@@ -279,40 +324,47 @@ public class RoomHeaterHandler extends BaseThingHandler {
     public void initialize() {
         logger.debug("Initializing Room Heater Handler for {}", getThing().getUID());
         updateStatus(ThingStatus.ONLINE);
-        
+
         // Start polling logic every 1 minute for fast reaction to event boundaries
         pollingJob = scheduler.scheduleWithFixedDelay(this::evaluateHeatingLogic, 0, 1, TimeUnit.MINUTES);
     }
 
     @Override
     public void dispose() {
-        if (pollingJob != null) {
-            pollingJob.cancel(true);
+        ScheduledFuture<?> job = pollingJob;
+        if (job != null) {
+            job.cancel(true);
+            pollingJob = null;
         }
         super.dispose();
     }
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        if (command instanceof State) {
-            processChannelState(channelUID.getId(), (State) command, true);
+        if (command instanceof State state) {
+            processChannelState(channelUID.getId(), state, true);
         }
     }
 
-    public void onItemNameStateChanged(String itemName, State state) {
-        if (itemName == null) return;
+    public void onItemNameStateChanged(@Nullable String itemName, State state) {
+        if (itemName == null) {
+            return;
+        }
         Object hvacCfg = getConfig().get("knxHvacModeItem");
         Object targetCfg = getConfig().get("knxTargetTempItem");
         Object currentCfg = getConfig().get("knxCurrentTempItem");
 
         if (hvacCfg != null && itemName.equalsIgnoreCase(hvacCfg.toString().trim())) {
-            logger.info("RoomHeater [{}] matched knxHvacModeItem {}: state={}", getThing().getUID().getId(), itemName, state);
+            logger.info("RoomHeater [{}] matched knxHvacModeItem {}: state={}", getThing().getUID().getId(), itemName,
+                    state);
             processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, state, false);
         } else if (targetCfg != null && itemName.equalsIgnoreCase(targetCfg.toString().trim())) {
-            logger.info("RoomHeater [{}] matched knxTargetTempItem {}: state={}", getThing().getUID().getId(), itemName, state);
+            logger.info("RoomHeater [{}] matched knxTargetTempItem {}: state={}", getThing().getUID().getId(), itemName,
+                    state);
             processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, state, false);
         } else if (currentCfg != null && itemName.equalsIgnoreCase(currentCfg.toString().trim())) {
-            logger.info("RoomHeater [{}] matched knxCurrentTempItem {}: state={}", getThing().getUID().getId(), itemName, state);
+            logger.info("RoomHeater [{}] matched knxCurrentTempItem {}: state={}", getThing().getUID().getId(),
+                    itemName, state);
             processChannelState(ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE, state, false);
         }
     }
@@ -325,259 +377,305 @@ public class RoomHeaterHandler extends BaseThingHandler {
         logger.debug("RoomHeater [{}] processChannelState: channelId={}, state={}, isExplicit={}",
                 getThing().getUID().getId(), channelId, state, isExplicitCommand);
         switch (channelId) {
-                case ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE:
-                    double newCurrentTemp = -1;
-                    if (state instanceof QuantityType) {
-                        newCurrentTemp = ((QuantityType<?>) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof DecimalType) {
-                        newCurrentTemp = ((DecimalType) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof StringType) {
-                        try {
-                            newCurrentTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
-                        } catch (NumberFormatException e) {}
+            case ChurchToolsHeatingBindingConstants.CHANNEL_CURRENT_TEMPERATURE:
+                double newCurrentTemp = -1;
+                if (state instanceof QuantityType<?> quantityState) {
+                    newCurrentTemp = quantityState.toBigDecimal().doubleValue();
+                } else if (state instanceof DecimalType decimalState) {
+                    newCurrentTemp = decimalState.toBigDecimal().doubleValue();
+                } else if (state instanceof StringType) {
+                    try {
+                        newCurrentTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
+                    } catch (NumberFormatException e) {
+                        logger.debug("Invalid current temperature string '{}'", state);
                     }
-                    if (newCurrentTemp > 0) {
-                        currentTempReceived = true;
-                        if (Math.abs(currentTemp - newCurrentTemp) >= 0.05) {
-                            currentTemp = newCurrentTemp;
-                            evaluateHeatingLogic();
-                        }
-                    }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE:
-                    double newTargetTemp = -1;
-                    if (state instanceof QuantityType) {
-                        newTargetTemp = ((QuantityType<?>) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof DecimalType) {
-                        newTargetTemp = ((DecimalType) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof StringType) {
-                        try {
-                            newTargetTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
-                        } catch (NumberFormatException e) {}
-                    }
-                    if (newTargetTemp > 0) {
-                        targetTempReceived = true;
-                        if (Math.abs(targetTemp - newTargetTemp) >= 0.05) {
-                            targetTemp = newTargetTemp;
-                            evaluateHeatingLogic();
-                        }
-                    }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE:
-                    boolean newSummer = summerMode;
-                    if (state instanceof OnOffType) {
-                        newSummer = state == OnOffType.ON;
-                    } else if (state instanceof StringType) {
-                        newSummer = state.toString().equalsIgnoreCase("ON");
-                    }
-                    summerModeReceived = true;
-                    if (newSummer != summerMode) {
-                        boolean wasHeatingByAutomation = !summerMode && newSummer && heatingEnabled
-                                && (targetRelayState == OnOffType.ON || relayState == OnOffType.ON)
-                                && manualOverrideUntil == null;
-                        summerMode = newSummer;
-                        if (summerMode) {
-                            manualOverrideUntil = null;
-                            previousTargetRelayState = OnOffType.OFF;
-                            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                            updateRelay(OnOffType.OFF);
-                            if (wasHeatingByAutomation) {
-                                int configuredOffMode = getIntConfig("offHvacMode", 3);
-                                double offTemp = getDoubleConfig("offTemperature", 17.0);
-                                updateHvacMode(java.math.BigDecimal.valueOf(configuredOffMode));
-                                updateActuatorTargetTemp(offTemp);
-                                logger.info("Summer mode enabled while actively heating by schedule for resource {}. Turning KNX heating OFF once.",
-                                        getConfig().get("resourceId"));
-                            }
-                        }
-                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE, summerMode ? OnOffType.ON : OnOffType.OFF);
+                }
+                if (newCurrentTemp > 0) {
+                    currentTempReceived = true;
+                    if (Math.abs(currentTemp - newCurrentTemp) >= 0.05) {
+                        currentTemp = newCurrentTemp;
                         evaluateHeatingLogic();
                     }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED:
-                    boolean newEnabled = heatingEnabled;
-                    if (state instanceof OnOffType || state instanceof StringType) {
-                        newEnabled = state.toString().equalsIgnoreCase("ON");
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_TARGET_TEMPERATURE:
+                double newTargetTemp = -1;
+                if (state instanceof QuantityType<?> quantityState) {
+                    newTargetTemp = quantityState.toBigDecimal().doubleValue();
+                } else if (state instanceof DecimalType decimalState) {
+                    newTargetTemp = decimalState.toBigDecimal().doubleValue();
+                } else if (state instanceof StringType) {
+                    try {
+                        newTargetTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
+                    } catch (NumberFormatException e) {
+                        logger.debug("Invalid target temperature string '{}'", state);
                     }
-                    heatingEnabledReceived = true;
-                    if (newEnabled != heatingEnabled) {
-                        boolean wasHeatingByAutomation = heatingEnabled && !newEnabled && !summerMode
-                                && (targetRelayState == OnOffType.ON || relayState == OnOffType.ON)
-                                && manualOverrideUntil == null;
-                        heatingEnabled = newEnabled;
+                }
+                if (newTargetTemp > 0) {
+                    targetTempReceived = true;
+                    if (Math.abs(targetTemp - newTargetTemp) >= 0.05) {
+                        targetTemp = newTargetTemp;
+                        evaluateHeatingLogic();
+                    }
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE:
+                boolean newSummer = summerMode;
+                if (state instanceof OnOffType) {
+                    newSummer = state == OnOffType.ON;
+                } else if (state instanceof StringType) {
+                    newSummer = "ON".equalsIgnoreCase(state.toString());
+                }
+                summerModeReceived = true;
+                if (newSummer != summerMode) {
+                    boolean wasHeatingByAutomation = !summerMode && newSummer && heatingEnabled
+                            && (targetRelayState == OnOffType.ON || relayState == OnOffType.ON)
+                            && manualOverrideUntil == null;
+                    summerMode = newSummer;
+                    if (summerMode) {
                         manualOverrideUntil = null;
                         previousTargetRelayState = OnOffType.OFF;
                         updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, heatingEnabled ? OnOffType.ON : OnOffType.OFF);
-                        if (!heatingEnabled) {
-                            updateRelay(OnOffType.OFF);
-                            if (wasHeatingByAutomation) {
-                                int configuredOffMode = getIntConfig("offHvacMode", 3);
-                                double offTemp = getDoubleConfig("offTemperature", 17.0);
-                                updateHvacMode(java.math.BigDecimal.valueOf(configuredOffMode));
-                                updateActuatorTargetTemp(offTemp);
-                                logger.info("Heating automation disabled while actively heating by schedule for resource {}. Turning KNX heating OFF once.",
-                                        getConfig().get("resourceId"));
-                            } else {
-                                logger.info("Heating automation disabled while in manual mode or idle for resource {}. Leaving KNX bus untouched.",
-                                        getConfig().get("resourceId"));
-                            }
+                        updateRelay(OnOffType.OFF);
+                        if (wasHeatingByAutomation) {
+                            int configuredOffMode = getIntConfig("offHvacMode", 3);
+                            double offTemp = getDoubleConfig("offTemperature", 17.0);
+                            updateHvacMode(BigDecimal.valueOf(configuredOffMode));
+                            updateActuatorTargetTemp(offTemp);
+                            logger.info(
+                                    "Summer mode enabled while actively heating by schedule for resource {}. Turning KNX heating OFF once.",
+                                    getConfig().get("resourceId"));
                         }
+                    }
+                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE,
+                            summerMode ? OnOffType.ON : OnOffType.OFF);
+                    evaluateHeatingLogic();
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED:
+                boolean newEnabled = heatingEnabled;
+                if (state instanceof OnOffType || state instanceof StringType) {
+                    newEnabled = "ON".equalsIgnoreCase(state.toString());
+                }
+                heatingEnabledReceived = true;
+                if (newEnabled != heatingEnabled) {
+                    boolean wasHeatingByAutomation = heatingEnabled && !newEnabled && !summerMode
+                            && (targetRelayState == OnOffType.ON || relayState == OnOffType.ON)
+                            && manualOverrideUntil == null;
+                    heatingEnabled = newEnabled;
+                    manualOverrideUntil = null;
+                    previousTargetRelayState = OnOffType.OFF;
+                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
+                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED,
+                            heatingEnabled ? OnOffType.ON : OnOffType.OFF);
+                    if (!heatingEnabled) {
+                        updateRelay(OnOffType.OFF);
+                        if (wasHeatingByAutomation) {
+                            int configuredOffMode = getIntConfig("offHvacMode", 3);
+                            double offTemp = getDoubleConfig("offTemperature", 17.0);
+                            updateHvacMode(BigDecimal.valueOf(configuredOffMode));
+                            updateActuatorTargetTemp(offTemp);
+                            logger.info(
+                                    "Heating automation disabled while actively heating by schedule for resource {}. Turning KNX heating OFF once.",
+                                    getConfig().get("resourceId"));
+                        } else {
+                            logger.info(
+                                    "Heating automation disabled while in manual mode or idle for resource {}. Leaving KNX bus untouched.",
+                                    getConfig().get("resourceId"));
+                        }
+                    }
+                    evaluateHeatingLogic();
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL:
+                if (isExplicitCommand && (state instanceof UnDefType
+                        || (state instanceof StringType && "UNDEF".equals(state.toString())))) {
+                    if (manualOverrideUntil != null) {
+                        manualOverrideUntil = null;
+                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
+                        logger.info("Manual override was explicitly reset by user.");
                         evaluateHeatingLogic();
                     }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL:
-                    if (isExplicitCommand && (state instanceof UnDefType || (state instanceof StringType && state.toString().equals("UNDEF")))) {
-                        if (manualOverrideUntil != null) {
-                            manualOverrideUntil = null;
-                            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                            logger.info("Manual override was explicitly reset by user.");
-                            evaluateHeatingLogic();
-                        }
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP:
+                double newActuatorTemp = -1;
+                if (state instanceof QuantityType<?> quantityState) {
+                    newActuatorTemp = quantityState.toBigDecimal().doubleValue();
+                } else if (state instanceof DecimalType decimalState) {
+                    newActuatorTemp = decimalState.toBigDecimal().doubleValue();
+                } else if (state instanceof StringType) {
+                    try {
+                        newActuatorTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
+                    } catch (NumberFormatException e) {
+                        logger.debug("Invalid actuator target temperature string '{}'", state);
                     }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP:
-                    double newActuatorTemp = -1;
-                    if (state instanceof QuantityType) {
-                        newActuatorTemp = ((QuantityType<?>) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof DecimalType) {
-                        newActuatorTemp = ((DecimalType) state).toBigDecimal().doubleValue();
-                    } else if (state instanceof StringType) {
-                        try {
-                            newActuatorTemp = Double.parseDouble(state.toString().replaceAll("[^0-9.-]", ""));
-                        } catch (NumberFormatException e) {}
-                    }
-                    if (newActuatorTemp > 0) {
-                        if (!heatingEnabled || summerMode) {
-                            expectedActuatorTargetTemp = newActuatorTemp;
-                            break;
-                        }
-                        boolean enableExternalManualMode = getBooleanConfig("enableExternalManualMode", true);
-                        double offTemp = getDoubleConfig("offTemperature", 17.0);
-                        double defaultExpected = (targetRelayState == OnOffType.ON) ? targetTemp : offTemp;
-                        double currentExpected = expectedActuatorTargetTemp != null ? expectedActuatorTargetTemp : defaultExpected;
+                }
+                if (newActuatorTemp > 0) {
+                    if (!heatingEnabled || summerMode) {
                         expectedActuatorTargetTemp = newActuatorTemp;
-                        
-                        if (isExplicitCommand || enableExternalManualMode) {
-                            if (targetRelayState == OnOffType.OFF && manualOverrideUntil != null && newActuatorTemp <= offTemp && currentExpected > (offTemp + 1.0)) {
-                                // Temperature turned back down to or below offTemp during manual override outside event: clear manual override without changing HVAC mode
-                                manualOverrideUntil = null;
-                                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                                updateRelay(OnOffType.OFF);
-                                logger.info("External Setpoint turned down to offTemp for resource {} ({} °C <= offTemp {} °C). Manual override cleared (HVAC mode unchanged).",
-                                        getConfig().get("resourceId"), newActuatorTemp, offTemp);
-                            } else if (Math.abs(newActuatorTemp - currentExpected) > 1.0) {
-                                // Setpoint changed by more than 1.0 °C: activate manual override WITHOUT changing HVAC mode (Betriebsart)
-                                int overrideHours = getIntConfig("externalManualModeDuration", 6);
-                                manualOverrideUntil = ZonedDateTime.now().plusHours(overrideHours);
-                                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, new DateTimeType(manualOverrideUntil));
-                                updateRelay(newActuatorTemp > (offTemp + 1.0) ? OnOffType.ON : OnOffType.OFF);
-                                logger.info("Setpoint override (> 1.0 °C) detected for resource {}. Temp changed from {} to {}. Suspending automation for {} hours until {} (HVAC mode unchanged).",
-                                        getConfig().get("resourceId"), currentExpected, newActuatorTemp, overrideHours, manualOverrideUntil);
-                            }
-                        }
+                        break;
                     }
-                    break;
-                case ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE:
-                    java.math.BigDecimal newMode = null;
-                    if (state instanceof DecimalType) {
-                        newMode = ((DecimalType) state).toBigDecimal();
-                    } else if (state instanceof StringType) {
-                        try {
-                            newMode = new java.math.BigDecimal(state.toString());
-                        } catch (NumberFormatException e) {}
-                    }
-                    
-                    if (newMode != null) {
-                        if (!heatingEnabled || summerMode) {
-                            boolean modeChanged = (expectedHvacMode == null || newMode.compareTo(expectedHvacMode) != 0);
-                            expectedHvacMode = newMode;
-                            if (modeChanged) {
-                                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(newMode));
-                                if (isExplicitCommand) {
-                                    sendCommandToConfiguredItem("knxHvacModeItem", ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(newMode));
-                                }
-                            }
-                            break;
-                        }
-                        boolean enableExternalManualMode = getBooleanConfig("enableExternalManualMode", true);
-                        java.math.BigDecimal currentExpectedMode = expectedHvacMode != null ? expectedHvacMode : java.math.BigDecimal.valueOf(getIntConfig("offHvacMode", 3));
-                        boolean modeChanged = (expectedHvacMode == null || newMode.compareTo(expectedHvacMode) != 0);
-                        expectedHvacMode = newMode;
+                    boolean enableExternalManualMode = getBooleanConfig("enableExternalManualMode", true);
+                    double offTemp = getDoubleConfig("offTemperature", 17.0);
+                    double defaultExpected = (targetRelayState == OnOffType.ON) ? targetTemp : offTemp;
+                    Double localExpectedTemp = expectedActuatorTargetTemp;
+                    double currentExpected = localExpectedTemp != null ? localExpectedTemp : defaultExpected;
+                    expectedActuatorTargetTemp = newActuatorTemp;
 
-                        if ((isExplicitCommand || enableExternalManualMode) && newMode.compareTo(currentExpectedMode) != 0) {
-                            // If the automation is currently in a scheduled heating phase (targetRelayState == ON) and mode is 1 (Komfort),
-                            // and NO manual override was active, this is the automation doing its job, NOT a manual override!
-                            if (!isExplicitCommand && manualOverrideUntil == null && targetRelayState == OnOffType.ON && newMode.intValue() == 1) {
-                                logger.debug("HVAC Mode 1 matches active event heating phase for resource {}. Skipping manual override.", getConfig().get("resourceId"));
-                            } else {
-                                if (newMode.intValue() == 1 || newMode.intValue() == 2) {
-                                    syncInputParametersFromItems();
-                                    if (targetRelayState == OnOffType.ON) {
-                                        // Resuming scheduled event heating: clear manual OFF override
-                                        manualOverrideUntil = null;
-                                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                                        updateRelay(OnOffType.ON);
-                                        updateActuatorTargetTemp(targetTemp);
-                                        logger.info("Resuming scheduled event heating for resource {} (explicit={}).", getConfig().get("resourceId"), isExplicitCommand);
-                                    } else {
-                                        int overrideHours = getIntConfig("externalManualModeDuration", 6);
-                                        manualOverrideUntil = ZonedDateTime.now().plusHours(overrideHours);
-                                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, new DateTimeType(manualOverrideUntil));
-                                        updateRelay(OnOffType.ON);
-                                        updateActuatorTargetTemp(targetTemp);
-                                        logger.info("HVAC ON override detected for resource {} (explicit={}). Suspending automation for {} hours until {}",
-                                                getConfig().get("resourceId"), isExplicitCommand, overrideHours, manualOverrideUntil);
-                                    }
-                                } else if (newMode.intValue() == 3 || newMode.intValue() == 4) {
-                                    if (targetRelayState == OnOffType.ON) {
-                                        // Active scheduled event heating is currently running!
-                                        // Turning to Nacht/Frost is a manual OFF override: suspend automation so it doesn't force heat back on.
-                                        int overrideHours = getIntConfig("externalManualModeDuration", 6);
-                                        manualOverrideUntil = ZonedDateTime.now().plusHours(overrideHours);
-                                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, new DateTimeType(manualOverrideUntil));
-                                        updateRelay(OnOffType.OFF);
-                                        updateActuatorTargetTemp(getDoubleConfig("offTemperature", 17.0));
-                                        logger.info("HVAC OFF override during active heating detected for resource {} (explicit={}). Suspending heating for {} hours until {}",
-                                                getConfig().get("resourceId"), isExplicitCommand, overrideHours, manualOverrideUntil);
-                                    } else {
-                                        // Normal idle state: clear manual override
-                                        manualOverrideUntil = null;
-                                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                                        updateRelay(OnOffType.OFF);
-                                        updateActuatorTargetTemp(getDoubleConfig("offTemperature", 17.0));
-                                        logger.info("HVAC OFF override detected for resource {} (explicit={}). Manual override cleared, heating turned OFF.",
-                                                getConfig().get("resourceId"), isExplicitCommand);
-                                    }
-                                }
-                            }
+                    if (isExplicitCommand || enableExternalManualMode) {
+                        if (targetRelayState == OnOffType.OFF && manualOverrideUntil != null
+                                && newActuatorTemp <= offTemp && currentExpected > (offTemp + 1.0)) {
+                            // Temperature turned back down to or below offTemp during manual override outside event:
+                            // clear manual override without changing HVAC mode
+                            manualOverrideUntil = null;
+                            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                    UnDefType.UNDEF);
+                            updateRelay(OnOffType.OFF);
+                            logger.info(
+                                    "External Setpoint turned down to offTemp for resource {} ({} °C <= offTemp {} °C). Manual override cleared (HVAC mode unchanged).",
+                                    getConfig().get("resourceId"), newActuatorTemp, offTemp);
+                        } else if (Math.abs(newActuatorTemp - currentExpected) > 1.0) {
+                            // Setpoint changed by more than 1.0 °C: activate manual override WITHOUT changing HVAC mode
+                            // (Betriebsart)
+                            int overrideHours = getIntConfig("externalManualModeDuration", 6);
+                            ZonedDateTime overrideUntil = ZonedDateTime.now().plusHours(overrideHours);
+                            manualOverrideUntil = overrideUntil;
+                            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                    new DateTimeType(overrideUntil));
+                            updateRelay(newActuatorTemp > (offTemp + 1.0) ? OnOffType.ON : OnOffType.OFF);
+                            logger.info(
+                                    "Setpoint override (> 1.0 °C) detected for resource {}. Temp changed from {} to {}. Suspending automation for {} hours until {} (HVAC mode unchanged).",
+                                    getConfig().get("resourceId"), currentExpected, newActuatorTemp, overrideHours,
+                                    overrideUntil);
                         }
+                    }
+                }
+                break;
+            case ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE:
+                BigDecimal newMode = null;
+                if (state instanceof DecimalType decimalState) {
+                    newMode = decimalState.toBigDecimal();
+                } else if (state instanceof StringType) {
+                    try {
+                        newMode = new BigDecimal(state.toString());
+                    } catch (NumberFormatException e) {
+                        logger.debug("Invalid HVAC mode string '{}'", state);
+                    }
+                }
+
+                if (newMode != null) {
+                    BigDecimal localExpectedMode = expectedHvacMode;
+                    if (!heatingEnabled || summerMode) {
+                        boolean modeChanged = (localExpectedMode == null || newMode.compareTo(localExpectedMode) != 0);
+                        expectedHvacMode = newMode;
                         if (modeChanged) {
                             updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(newMode));
-                            evaluateHeatingLogic();
+                            if (isExplicitCommand) {
+                                sendCommandToConfiguredItem("knxHvacModeItem",
+                                        ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(newMode));
+                            }
+                        }
+                        break;
+                    }
+                    boolean enableExternalManualMode = getBooleanConfig("enableExternalManualMode", true);
+                    BigDecimal currentExpectedMode = localExpectedMode != null ? localExpectedMode
+                            : BigDecimal.valueOf(getIntConfig("offHvacMode", 3));
+                    boolean modeChanged = (localExpectedMode == null || newMode.compareTo(localExpectedMode) != 0);
+                    expectedHvacMode = newMode;
+
+                    if ((isExplicitCommand || enableExternalManualMode)
+                            && newMode.compareTo(currentExpectedMode) != 0) {
+                        // If the automation is currently in a scheduled heating phase (targetRelayState == ON) and mode
+                        // is 1 (Komfort), and NO manual override was active, this is the automation doing its job, NOT
+                        // a manual override!
+                        if (!isExplicitCommand && manualOverrideUntil == null && targetRelayState == OnOffType.ON
+                                && newMode.intValue() == 1) {
+                            logger.debug(
+                                    "HVAC Mode 1 matches active event heating phase for resource {}. Skipping manual override.",
+                                    getConfig().get("resourceId"));
+                        } else {
+                            if (newMode.intValue() == 1 || newMode.intValue() == 2) {
+                                syncInputParametersFromItems();
+                                if (targetRelayState == OnOffType.ON) {
+                                    // Resuming scheduled event heating: clear manual OFF override
+                                    manualOverrideUntil = null;
+                                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                            UnDefType.UNDEF);
+                                    updateRelay(OnOffType.ON);
+                                    updateActuatorTargetTemp(targetTemp);
+                                    logger.info("Resuming scheduled event heating for resource {} (explicit={}).",
+                                            getConfig().get("resourceId"), isExplicitCommand);
+                                } else {
+                                    int overrideHours = getIntConfig("externalManualModeDuration", 6);
+                                    ZonedDateTime overrideUntil = ZonedDateTime.now().plusHours(overrideHours);
+                                    manualOverrideUntil = overrideUntil;
+                                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                            new DateTimeType(overrideUntil));
+                                    updateRelay(OnOffType.ON);
+                                    updateActuatorTargetTemp(targetTemp);
+                                    logger.info(
+                                            "HVAC ON override detected for resource {} (explicit={}). Suspending automation for {} hours until {}",
+                                            getConfig().get("resourceId"), isExplicitCommand, overrideHours,
+                                            overrideUntil);
+                                }
+                            } else if (newMode.intValue() == 3 || newMode.intValue() == 4) {
+                                if (targetRelayState == OnOffType.ON) {
+                                    // Active scheduled event heating is currently running!
+                                    // Turning to Nacht/Frost is a manual OFF override: suspend automation so it doesn't
+                                    // force heat back on.
+                                    int overrideHours = getIntConfig("externalManualModeDuration", 6);
+                                    ZonedDateTime overrideUntil = ZonedDateTime.now().plusHours(overrideHours);
+                                    manualOverrideUntil = overrideUntil;
+                                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                            new DateTimeType(overrideUntil));
+                                    updateRelay(OnOffType.OFF);
+                                    updateActuatorTargetTemp(getDoubleConfig("offTemperature", 17.0));
+                                    logger.info(
+                                            "HVAC OFF override during active heating detected for resource {} (explicit={}). Suspending heating for {} hours until {}",
+                                            getConfig().get("resourceId"), isExplicitCommand, overrideHours,
+                                            overrideUntil);
+                                } else {
+                                    // Normal idle state: clear manual override
+                                    manualOverrideUntil = null;
+                                    updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL,
+                                            UnDefType.UNDEF);
+                                    updateRelay(OnOffType.OFF);
+                                    updateActuatorTargetTemp(getDoubleConfig("offTemperature", 17.0));
+                                    logger.info(
+                                            "HVAC OFF override detected for resource {} (explicit={}). Manual override cleared, heating turned OFF.",
+                                            getConfig().get("resourceId"), isExplicitCommand);
+                                }
+                            }
                         }
                     }
-                    break;
+                    if (modeChanged) {
+                        updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, new DecimalType(newMode));
+                        evaluateHeatingLogic();
+                    }
+                }
+                break;
         }
     }
 
     private void evaluateHeatingLogic() {
         try {
-            if (getBridge() == null || getBridge().getStatus() != ThingStatus.ONLINE) {
+            Bridge bridge = getBridge();
+            if (bridge == null || bridge.getStatus() != ThingStatus.ONLINE) {
                 return;
             }
-            if (getBridge().getHandler() == null) {
+            ThingHandler handler = bridge.getHandler();
+            if (!(handler instanceof ChurchToolsBridgeHandler bridgeHandler)) {
                 return;
             }
 
             syncInputParametersFromItems();
 
-            ChurchToolsBridgeHandler bridgeHandler = (ChurchToolsBridgeHandler) getBridge().getHandler();
             ChurchToolsAPI api = bridgeHandler.getApi();
             if (api == null) {
                 return;
             }
-            
+
             int resourceId = getIntConfig("resourceId", 0);
             boolean onlyConfirmed = getBooleanConfig("onlyConfirmedBookings", true);
 
@@ -591,7 +689,7 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 cachedBookings = bookings;
                 lastApiFetchTime = nowMs;
             }
-            
+
             // Sort bookings by start date
             bookings.sort((b1, b2) -> b1.startDate.compareTo(b2.startDate));
 
@@ -601,7 +699,7 @@ public class RoomHeaterHandler extends BaseThingHandler {
             String ignoreKeyword = bridgeHandler.getIgnoreKeyword();
 
             ZonedDateTime now = ZonedDateTime.now();
-            List<ChurchToolsAPI.Booking> upcoming = new java.util.ArrayList<>();
+            List<ChurchToolsAPI.Booking> upcoming = new ArrayList<>();
             for (ChurchToolsAPI.Booking booking : bookings) {
                 if (booking.endDate.isAfter(now)) {
                     if (booking.containsIgnoreKeyword(ignoreKeyword)) {
@@ -617,7 +715,7 @@ public class RoomHeaterHandler extends BaseThingHandler {
             }
 
             // Build string for next 3 events
-            String event1 = upcoming.size() > 0 ? upcoming.get(0).caption : "Keine Termine";
+            String event1 = !upcoming.isEmpty() ? upcoming.get(0).caption : "Keine Termine";
             String event2 = upcoming.size() > 1 ? upcoming.get(1).caption : "-";
             String event3 = upcoming.size() > 2 ? upcoming.get(2).caption : "-";
 
@@ -626,25 +724,31 @@ public class RoomHeaterHandler extends BaseThingHandler {
             updateState(ChurchToolsHeatingBindingConstants.CHANNEL_UPCOMING_EVENT_3, new StringType(event3));
 
             if (upcoming.size() > 1) {
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_START, new DateTimeType(upcoming.get(1).startDate));
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_END, new DateTimeType(upcoming.get(1).endDate));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_START,
+                        new DateTimeType(upcoming.get(1).startDate));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_END,
+                        new DateTimeType(upcoming.get(1).endDate));
             } else {
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_START, UnDefType.UNDEF);
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_2_END, UnDefType.UNDEF);
             }
 
             if (upcoming.size() > 2) {
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_START, new DateTimeType(upcoming.get(2).startDate));
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_END, new DateTimeType(upcoming.get(2).endDate));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_START,
+                        new DateTimeType(upcoming.get(2).startDate));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_END,
+                        new DateTimeType(upcoming.get(2).endDate));
             } else {
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_START, UnDefType.UNDEF);
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_3_END, UnDefType.UNDEF);
             }
 
             // 1. Update display channels for primary upcoming event
-            if (upcoming.size() > 0) {
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START, new DateTimeType(upcoming.get(0).startDate));
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_END, new DateTimeType(upcoming.get(0).endDate));
+            if (!upcoming.isEmpty()) {
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START,
+                        new DateTimeType(upcoming.get(0).startDate));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_END,
+                        new DateTimeType(upcoming.get(0).endDate));
             } else {
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_START, UnDefType.UNDEF);
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_NEXT_EVENT_END, UnDefType.UNDEF);
@@ -667,13 +771,14 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 }
             }
 
-            if (eventStart == null) {
+            if (eventStart == null || heatingEnd == null) {
                 latchedHeatingEventStart = null;
                 latchedVorlaufZeit = null;
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START, UnDefType.UNDEF);
                 targetRelayState = OnOffType.OFF;
             } else {
-                if (latchedHeatingEventStart != null && !latchedHeatingEventStart.isEqual(eventStart)) {
+                ZonedDateTime localLatchedStart = latchedHeatingEventStart;
+                if (localLatchedStart != null && !localLatchedStart.isEqual(eventStart)) {
                     latchedHeatingEventStart = null;
                     latchedVorlaufZeit = null;
                 }
@@ -685,7 +790,9 @@ public class RoomHeaterHandler extends BaseThingHandler {
 
                 if (enablePreheating) {
                     double deltaT = targetTemp - currentTemp;
-                    if (deltaT < 0) deltaT = 0;
+                    if (deltaT < 0) {
+                        deltaT = 0;
+                    }
 
                     double dt1 = getDoubleConfig("deltaT1", 0.5);
                     double dt2 = getDoubleConfig("deltaT2", 1.0);
@@ -716,10 +823,12 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 int vorlaufInMinuten = (int) Math.round(vorlaufH * 60.0);
                 ZonedDateTime vorlaufZeit = eventStart.minusMinutes(vorlaufInMinuten);
 
-                // Latch preheating start once active for this event so rising room temperature does not pause preheating
-                if (latchedHeatingEventStart != null && latchedVorlaufZeit != null && now.isBefore(heatingEnd)) {
-                    if (vorlaufZeit.isAfter(latchedVorlaufZeit)) {
-                        vorlaufZeit = latchedVorlaufZeit;
+                // Latch preheating start once active for this event so rising room temperature does not pause
+                // preheating
+                ZonedDateTime localLatchedVorlauf = latchedVorlaufZeit;
+                if (latchedHeatingEventStart != null && localLatchedVorlauf != null && now.isBefore(heatingEnd)) {
+                    if (vorlaufZeit.isAfter(localLatchedVorlauf)) {
+                        vorlaufZeit = localLatchedVorlauf;
                     } else {
                         latchedVorlaufZeit = vorlaufZeit;
                     }
@@ -727,8 +836,10 @@ public class RoomHeaterHandler extends BaseThingHandler {
 
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_START, new DateTimeType(vorlaufZeit));
 
-                logger.debug("Heating evaluation: targetTemp={}, currentTemp={}, deltaT={}, vorlaufH={}h ({} min), eventStart={}, heatingEnd={} (earlyStop={} min), vorlaufZeit={}",
-                        targetTemp, currentTemp, (targetTemp - currentTemp), vorlaufH, vorlaufInMinuten, eventStart, heatingEnd, earlyStopMinutes, vorlaufZeit);
+                logger.debug(
+                        "Heating evaluation: targetTemp={}, currentTemp={}, deltaT={}, vorlaufH={}h ({} min), eventStart={}, heatingEnd={} (earlyStop={} min), vorlaufZeit={}",
+                        targetTemp, currentTemp, (targetTemp - currentTemp), vorlaufH, vorlaufInMinuten, eventStart,
+                        heatingEnd, earlyStopMinutes, vorlaufZeit);
 
                 // 3. Control logic
                 if (summerMode || !heatingEnabled) {
@@ -738,7 +849,8 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 } else if (now.isAfter(vorlaufZeit) && now.isBefore(heatingEnd)) {
                     targetRelayState = OnOffType.ON;
                     latchedHeatingEventStart = eventStart;
-                    if (latchedVorlaufZeit == null || vorlaufZeit.isBefore(latchedVorlaufZeit)) {
+                    ZonedDateTime curLatched = latchedVorlaufZeit;
+                    if (curLatched == null || vorlaufZeit.isBefore(curLatched)) {
                         latchedVorlaufZeit = vorlaufZeit;
                     }
                 } else {
@@ -751,22 +863,26 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 if (manualOverrideUntil != null) {
                     manualOverrideUntil = null;
                     updateState(ChurchToolsHeatingBindingConstants.CHANNEL_MANUAL_OVERRIDE_UNTIL, UnDefType.UNDEF);
-                    logger.info("New event heating phase started. Automatically resetting manual override for resource {}.", getConfig().get("resourceId"));
+                    logger.info(
+                            "New event heating phase started. Automatically resetting manual override for resource {}.",
+                            getConfig().get("resourceId"));
                 }
             }
             previousTargetRelayState = targetRelayState;
 
             // Determine target HVAC mode
-            java.math.BigDecimal targetHvacMode = java.math.BigDecimal.valueOf(1); // 1 = Komfort
+            BigDecimal targetHvacMode = BigDecimal.valueOf(1); // 1 = Komfort
             double actuatorTargetTempVal = targetTemp;
 
             if (targetRelayState == OnOffType.OFF) {
                 actuatorTargetTempVal = getDoubleConfig("offTemperature", 17.0);
                 int configuredOffMode = getIntConfig("offHvacMode", 3);
-                if (expectedHvacMode != null && (expectedHvacMode.intValue() == 3 || expectedHvacMode.intValue() == 4)) {
-                    targetHvacMode = expectedHvacMode;
+                BigDecimal localExpectedMode = expectedHvacMode;
+                if (localExpectedMode != null
+                        && (localExpectedMode.intValue() == 3 || localExpectedMode.intValue() == 4)) {
+                    targetHvacMode = localExpectedMode;
                 } else {
-                    targetHvacMode = java.math.BigDecimal.valueOf(configuredOffMode);
+                    targetHvacMode = BigDecimal.valueOf(configuredOffMode);
                 }
             }
 
@@ -774,16 +890,19 @@ public class RoomHeaterHandler extends BaseThingHandler {
                 // Automation is disabled: ensure CT heatingRelay & actualHeatingStart banner are OFF,
                 // and do not interfere with the KNX bus on periodic polling (hands off).
                 updateRelay(OnOffType.OFF);
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, heatingEnabled ? OnOffType.ON : OnOffType.OFF);
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE, summerMode ? OnOffType.ON : OnOffType.OFF);
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED,
+                        heatingEnabled ? OnOffType.ON : OnOffType.OFF);
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE,
+                        summerMode ? OnOffType.ON : OnOffType.OFF);
                 return;
             }
 
             // Check manual override
-            if (manualOverrideUntil != null) {
-                if (now.isBefore(manualOverrideUntil)) {
+            ZonedDateTime localOverrideUntil = manualOverrideUntil;
+            if (localOverrideUntil != null) {
+                if (now.isBefore(localOverrideUntil)) {
                     // Override active, do not change relay or hvac mode
-                    logger.debug("Manual override active until {}. Skipping control logic.", manualOverrideUntil);
+                    logger.debug("Manual override active until {}. Skipping control logic.", localOverrideUntil);
                 } else {
                     // Override expired
                     manualOverrideUntil = null;
@@ -800,32 +919,47 @@ public class RoomHeaterHandler extends BaseThingHandler {
             }
 
             // Sync UI with internal state
-            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED, heatingEnabled ? OnOffType.ON : OnOffType.OFF);
-            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE, summerMode ? OnOffType.ON : OnOffType.OFF);
+            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_ENABLED,
+                    heatingEnabled ? OnOffType.ON : OnOffType.OFF);
+            updateState(ChurchToolsHeatingBindingConstants.CHANNEL_SUMMER_MODE,
+                    summerMode ? OnOffType.ON : OnOffType.OFF);
 
         } catch (Exception e) {
-            logger.error("Error evaluating heating logic: ", e);
+            logger.warn("Error evaluating heating logic: {}", e.getMessage(), e);
         }
     }
 
-    private void updateHvacMode(java.math.BigDecimal newMode) {
-        if (this.expectedHvacMode == null || newMode.compareTo(this.expectedHvacMode) != 0) {
+    private void updateHvacMode(BigDecimal newMode) {
+        BigDecimal localExpected = this.expectedHvacMode;
+        if (localExpected == null || newMode.compareTo(localExpected) != 0) {
             this.expectedHvacMode = newMode;
             DecimalType command = new DecimalType(newMode);
             updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, command);
-            getCallback().postCommand(new ChannelUID(getThing().getUID(), ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE), command);
-            sendCommandToConfiguredItem("knxHvacModeItem", ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE, command);
+            ThingHandlerCallback callback = getCallback();
+            if (callback != null) {
+                callback.postCommand(
+                        new ChannelUID(getThing().getUID(), ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE),
+                        command);
+            }
+            sendCommandToConfiguredItem("knxHvacModeItem", ChurchToolsHeatingBindingConstants.CHANNEL_HVAC_MODE,
+                    command);
             logger.info("Room Heater HVAC Mode changed to {}", newMode);
         }
     }
 
     private void updateActuatorTargetTemp(double newTemp) {
-        if (this.expectedActuatorTargetTemp == null || Math.abs(this.expectedActuatorTargetTemp - newTemp) > 0.01) {
+        Double localExpected = this.expectedActuatorTargetTemp;
+        if (localExpected == null || Math.abs(localExpected - newTemp) > 0.01) {
             this.expectedActuatorTargetTemp = newTemp;
             QuantityType<?> command = new QuantityType<>(newTemp + " °C");
             updateState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, command);
-            getCallback().postCommand(new ChannelUID(getThing().getUID(), ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP), command);
-            sendCommandToConfiguredItem("knxTargetTempItem", ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, new DecimalType(newTemp));
+            ThingHandlerCallback callback = getCallback();
+            if (callback != null) {
+                callback.postCommand(new ChannelUID(getThing().getUID(),
+                        ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP), command);
+            }
+            sendCommandToConfiguredItem("knxTargetTempItem",
+                    ChurchToolsHeatingBindingConstants.CHANNEL_ACTUATOR_TARGET_TEMP, new DecimalType(newTemp));
             logger.info("Room Heater Actuator Target Temp changed to {} °C", newTemp);
         }
     }
@@ -834,9 +968,15 @@ public class RoomHeaterHandler extends BaseThingHandler {
         if (this.relayState != newState) {
             this.relayState = newState;
             updateState(ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY, newState);
-            getCallback().postCommand(new ChannelUID(getThing().getUID(), ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY), newState);
+            ThingHandlerCallback callback = getCallback();
+            if (callback != null) {
+                callback.postCommand(
+                        new ChannelUID(getThing().getUID(), ChurchToolsHeatingBindingConstants.CHANNEL_HEATING_RELAY),
+                        newState);
+            }
             if (newState == OnOffType.ON) {
-                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START, new DateTimeType(ZonedDateTime.now()));
+                updateState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START,
+                        new DateTimeType(ZonedDateTime.now()));
             } else {
                 updateState(ChurchToolsHeatingBindingConstants.CHANNEL_ACTUAL_HEATING_START, UnDefType.UNDEF);
             }

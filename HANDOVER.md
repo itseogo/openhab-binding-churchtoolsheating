@@ -218,6 +218,10 @@ Number:Temperature Raum_Saal_currentTemperature "Ist-Temperatur [%.1f °C]" {
   13. **Vorlaufzeiten in Minuten/HH:MM & globales Ignore-Keyword `#keineheizung` (13.12.2026):**
      - `vorlauf1–4` akzeptieren nun neben Dezimalstunden (`1.0`, `2.5`) auch `HH:MM` (`0:15`, `1:30`) und Minuten-Angaben (`20m`, `45 min`) – 100 % abwärtskompatibel zu bestehenden Raum-Things.
      - Neues globales Bridge-Feld `ignoreKeyword` (Standard: `#keineheizung`): Enthält Titel, Untertitel oder Beschreibung (`note`/`description`) einer ChurchTools-Buchung dieses Keyword (Groß-/Kleinschreibung egal), wird der Termin komplett ignoriert (weder geheizt noch in openHAB angezeigt).
+  14. **openHAB Add-ons Fork & Upstream-Qualitätsstandards (25.12.2026):**
+     - Binding im `itseogo/openhab-addons` Fork (`C:\Users\jkid\Documents\openhab-addons`, Branch `churchtoolsheating-binding`, Commit `96c4a491`, openHAB `5.4.0-SNAPSHOT`) integriert (`bundles/org.openhab.binding.churchtoolsheating`, `bundles/pom.xml`, `bom/openhab-addons/pom.xml`, `CODEOWNERS`).
+     - Alle Java-Klassen mit EPL-2.0-Lizenzheader, `@author`, `@NonNullByDefault` / `@Nullable`, Spotless-Formatierung und sauberer Fehlerbehandlung (`IOException` statt `RuntimeException`, `.equals()` statt `==`) auf openHAB-Upstream-Niveau gebracht.
+     - Voller openHAB-Build inkl. `markdownlint`, `spotless`, Eclipse JDT Null-Analyse, 28 Unit-Tests, `xml:validate`, Static Analysis Tool (Checkstyle/PMD/SpotBugs: 0 Fehler, 0 Warnungen) und `karaf:verify` erfolgreich. Code-Stand zurück in das Standalone-Repo synchronisiert.
 
 ---
 
@@ -227,7 +231,8 @@ Falls in künftigen Chat-Verläufen ein bestimmter Stand wiederhergestellt werde
 
 | Commit | Beschreibung | Zustand |
 |---|---|---|
-| **Aktuell (HEAD)** | **openHAB 5.2.3-SNAPSHOT (13.12.2026):** Vorlaufzeiten in `HH:MM` / Minuten (`20m`) / Dezimalstunden, globales Bridge-Keyword `ignoreKeyword` (`#keineheizung`) zum Ausblenden & Nicht-Heizen von Terminen, intelligentes Abschalten bei `Heizautomatik = Aus` (Option C), Preheating Latch, Sollwert-Handbetrieb ab `> 1.0 °C`, `earlyStopMinutes`, 28 Unit-Tests. | **Empfohlen / Produktiv** |
+| **Aktuell (HEAD)** | **openHAB 5.2.3-SNAPSHOT (25.12.2026):** Synchronisiert mit `openhab-addons` Fork (`churchtoolsheating-binding`, `96c4a491`): EPL-2.0-Header, `@NonNullByDefault`/`@Nullable`, Spotless, SAT-konform (0 Fehler/0 Warnungen), 28 Unit-Tests. | **Empfohlen / Produktiv** |
+| `7b17ec1` | Stand vom 13.12.2026 mit Minuten-Vorlauf (`HH:MM`/`20m`) und `#keineheizung`. | Stabil, vor openHAB-Upstream-Angleichung. |
 | `40779b2` | Stand vom 27.11.2026 mit Option-C Abschaltlogik. | Stabil, vor Minuten-Vorlauf & `#keineheizung`. |
 | `bb615ca` | Stand vom 22.11.2026 mit Preheating-Latch und aktualisierter README. | Stabil, vor Option-C Abschaltlogik. |
 | `676ab66` | Stand vom 21.11.2026 mit Sollwert-Handbetrieb ab `> 1.0 °C` ohne Betriebsart-Änderung. | Stabil, vor Preheating-Latch. |
