@@ -4,6 +4,9 @@ This binding integrates the [ChurchTools](https://church.tools/) API to automati
 
 It allows you to map ChurchTools "Resources" (Rooms) to openHAB, calculates dynamic pre-heating times based on target and current room temperatures, supports energy-saving early shut-off before an event ends, and offers seamless bidirectional KNX manual override detection.
 
+> [!NOTE]
+> _Disclaimer: This is an unofficial, independent open-source community binding and is not affiliated with, sponsored, or endorsed by ChurchTools Innovations GmbH. "ChurchTools" is a trademark of ChurchTools Innovations GmbH._
+
 ---
 
 ## Key Features
