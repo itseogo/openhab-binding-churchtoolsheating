@@ -1,4 +1,4 @@
-# ChurchTools Heating Binding for openHAB 5.x (5.1 / 5.2)
+# ChurchTools Heating Binding for openHAB 5.x (5.1 / 5.2 / 5.3+)
 
 This binding integrates the [ChurchTools](https://church.tools/) API to automatically control heating and HVAC systems (especially KNX room controllers and actuators) in your building based on room bookings and calendars.
 
